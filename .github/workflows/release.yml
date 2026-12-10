@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  goreleaser:
+    name: Build, Sign (Cosign Keyless) & Publish Release
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+    outputs:
+      tag: ${{ github.ref_name }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      published_at: ${{ steps.meta.outputs.published_at }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Compute release metadata
+        id: meta
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if [[ "$tag" == *-* ]]; then
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "published_at=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sync-site-releases:
+    name: Sync data/releases.json to nilgate/main
+    needs: goreleaser
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check MAIN_SITE_SYNC_TOKEN availability
+        id: check_token
+        env:
+          MAIN_SITE_SYNC_TOKEN: ${{ secrets.MAIN_SITE_SYNC_TOKEN }}
+        run: |
+          if [ -n "$MAIN_SITE_SYNC_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "MAIN_SITE_SYNC_TOKEN not configured; skipping nilgate/main releases.json sync."
+          fi
+
+      - name: Checkout nilgate/main
+        if: steps.check_token.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: nilgate/main
+          token: ${{ secrets.MAIN_SITE_SYNC_TOKEN }}
+          path: main-site
+
+      - name: Update src/data/releases.json
+        if: steps.check_token.outputs.enabled == 'true'
+        env:
+          RELEASE_TAG: ${{ needs.goreleaser.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.goreleaser.outputs.is_prerelease }}
+          PUBLISHED_AT: ${{ needs.goreleaser.outputs.published_at }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+
+          p = pathlib.Path("main-site/src/data/releases.json")
+          data = json.loads(p.read_text(encoding="utf-8"))
+          tag = os.environ["RELEASE_TAG"]
+          is_pre = os.environ["IS_PRERELEASE"] == "true"
+          pub = os.environ["PUBLISHED_AT"]
+
+          entry = {
+              "version": tag,
+              "date": pub,
+              "prerelease": is_pre,
+              "url": f"https://github.com/nilgate/nilgate/releases/tag/{tag}",
+          }
+
+          releases = [r for r in data.get("releases", []) if r.get("version") != tag]
+          releases.insert(0, entry)
+          data["releases"] = releases
+          data["updatedAt"] = pub
+          # Keep "latest" null until a non-prerelease (v0.1.0+) ships so M0-Lean never emits premature SoftwareApplication.
+          if not is_pre:
+              data["latest"] = tag
+
+          p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Commit and push releases.json
+        if: steps.check_token.outputs.enabled == 'true'
+        working-directory: main-site
+        env:
+          RELEASE_TAG: ${{ needs.goreleaser.outputs.tag }}
+        run: |
+          git config user.name "nilgate-release-bot[bot]"
+          git config user.email "nilgate-release-bot[bot]@users.noreply.github.com"
+          if git diff --quiet src/data/releases.json; then
+            echo "No changes to releases.json"
+            exit 0
+          fi
+          git add src/data/releases.json
+          git commit -m "chore(data): sync releases.json for ${RELEASE_TAG}"
+          git push origin main
