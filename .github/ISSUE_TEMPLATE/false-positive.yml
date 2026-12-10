@@ -1,0 +1,40 @@
+name: Báo nhầm (false positive)
+description: Một rule đã gắn cờ đoạn mã thực ra an toàn
+title: "[false-positive] "
+labels: ["false-positive", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Rule báo nhầm lặp lại sẽ bị hạ về advisory hoặc gỡ trước khi phát hành. Đừng dán mã chứa bí mật hay dữ liệu nội bộ.
+  - type: input
+    id: rule
+    attributes:
+      label: Mã rule
+      placeholder: "vd: NG-SEC-001"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản nilgate
+      placeholder: "nilgate --version"
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Đoạn mã tối thiểu tái hiện
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Vì sao đây là báo nhầm
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output của nilgate
+      render: text

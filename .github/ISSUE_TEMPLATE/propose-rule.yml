@@ -1,0 +1,54 @@
+name: Đề xuất rule mới
+description: Đề xuất một rule kiểm chứng mới cho nilgate
+title: "[rule] "
+labels: ["rule-proposal", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Cảm ơn bạn đã đề xuất rule. Mô tả càng cụ thể, rule càng nhanh được xem xét.
+  - type: input
+    id: summary
+    attributes:
+      label: Tóm tắt rule
+      description: Rule phát hiện điều gì, trong một câu.
+    validations:
+      required: true
+  - type: dropdown
+    id: ecosystem
+    attributes:
+      label: Hệ sinh thái / ngôn ngữ
+      multiple: true
+      options: [JavaScript/TypeScript, Python, Go, Java/Kotlin, Rust, Docker/IaC, CI (GitHub Actions, GitLab CI), Khác]
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Mức độ đề xuất
+      options: [advisory, warning, blocking]
+    validations:
+      required: true
+  - type: textarea
+    id: bad
+    attributes:
+      label: Ví dụ nên bị bắt (true positive)
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: good
+    attributes:
+      label: Ví dụ không nên bị bắt (tránh báo nhầm)
+      render: text
+  - type: textarea
+    id: rationale
+    attributes:
+      label: Lý do và nguồn tham khảo
+      description: CVE, CWE, bài viết, sự cố thực tế...
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Xác nhận
+      options:
+        - label: Tôi đã tìm và không thấy rule hoặc đề xuất trùng.
+          required: true

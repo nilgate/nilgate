@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Báo lỗ hổng bảo mật
+    url: https://github.com/nilgate/nilgate/security/advisories/new
+    about: Không báo lỗ hổng qua issue công khai. Hãy dùng kênh báo cáo riêng tư.
+  - name: Thảo luận và ý tưởng
+    url: https://github.com/nilgate/nilgate/discussions/categories/ideas
+    about: Đề xuất tính năng lớn, bình chọn lộ trình.

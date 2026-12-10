@@ -1,0 +1,9 @@
+title: "[ý tưởng] "
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Ý tưởng
+      description: Vấn đề bạn gặp và cách bạn muốn nilgate giải quyết.
+    validations:
+      required: true
