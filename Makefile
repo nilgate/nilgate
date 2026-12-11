@@ -3,6 +3,7 @@ GOBIN := $(shell go env GOPATH)/bin
 export PATH := $(GOBIN):$(PATH)
 GOLANGCI_LINT := $(shell PATH="$(GOBIN):$$PATH" command -v golangci-lint || echo "$(GOBIN)/golangci-lint")
 GOVULNCHECK := $(shell PATH="$(GOBIN):$$PATH" command -v govulncheck || echo "$(GOBIN)/govulncheck")
+GO_PKGS := ./cmd/... ./internal/... ./scripts/...
 
 .PHONY: bootstrap build build-all test-unit verify
 
@@ -25,7 +26,7 @@ build-all:
 
 # Chạy nhanh bộ kiểm thử đơn vị ngắn kèm -race
 test-unit:
-	CGO_ENABLED=0 go test -short -race ./...
+	CGO_ENABLED=0 go test -short -race $(GO_PKGS)
 
 # Cổng kiểm chứng bắt buộc toàn kho (05-tech-spec §8)
 verify:
@@ -35,7 +36,7 @@ verify:
 		echo "$$unformatted"; \
 		exit 1; \
 	fi
-	go vet ./...
-	"$(GOLANGCI_LINT)" run ./...
-	"$(GOVULNCHECK)" ./...
-	go test -count=1 -race -cover ./...
+	go vet $(GO_PKGS)
+	"$(GOLANGCI_LINT)" run $(GO_PKGS)
+	"$(GOVULNCHECK)" $(GO_PKGS)
+	go test -count=1 -race -cover $(GO_PKGS)

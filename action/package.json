@@ -1,0 +1,32 @@
+{
+  "name": "@nilgate/action",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "yarn@4.19.0",
+  "type": "module",
+  "main": "dist/features/pr-report/presentation/index.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
+    "jscpd": "jscpd src --min-tokens 50 --threshold 3 --ignore \"**/._*\" --silent",
+    "knip": "knip --production",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
+    "verify": "yarn typecheck && yarn lint && yarn format:check && yarn jscpd && yarn knip && yarn test && yarn build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.39.0",
+    "eslint-import-resolver-typescript": "^4.4.4",
+    "eslint-plugin-import-x": "^4.16.1",
+    "jscpd": "^4.0.5",
+    "knip": "^5.82.0",
+    "prettier": "^3.7.4",
+    "tsc-alias": "^1.8.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.53.0",
+    "vitest": "^4.0.18"
+  }
+}

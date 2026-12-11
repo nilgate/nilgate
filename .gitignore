@@ -5,6 +5,10 @@
 .cache/
 .local-secrets/
 .env
+node_modules/
+action/dist/
+action/coverage/
+action/.yarn/*
 *.exe
 *.test
 *.out

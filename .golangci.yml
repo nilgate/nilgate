@@ -103,6 +103,9 @@ linters:
               desc: "Gói shared cấm phụ thuộc ngược vào cmd/"
 
   exclusions:
+    paths:
+      - ^action/
+      - (^|/)node_modules/
     rules:
       - path: _test\.go
         linters:
