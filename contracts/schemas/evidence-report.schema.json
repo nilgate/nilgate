@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nilgate.ap.vn/schemas/evidence-report.v0.1.0.schema.json",
+  "title": "EvidenceReport v0.1.0",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "runId",
+    "toolVersion",
+    "generatedAt",
+    "policyDigest",
+    "policySource",
+    "sourceContext",
+    "status",
+    "exitCode",
+    "groups",
+    "findings",
+    "coverageGaps",
+    "newSuppressions",
+    "redaction",
+    "attestation"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "0.1.0" },
+    "runId": { "type": "string", "minLength": 1 },
+    "toolVersion": { "type": "string", "minLength": 1 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "policyDigest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "policySource": { "type": "string", "minLength": 1 },
+    "sourceContext": { "$ref": "#/$defs/sourceContext" },
+    "status": { "type": "string", "enum": ["PASS", "FAIL", "INCOMPLETE"] },
+    "exitCode": { "type": "integer", "enum": [0, 1, 2, 3] },
+    "incompleteReason": { "type": "string" },
+    "groups": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "coverageGaps": { "type": "array", "items": { "$ref": "#/$defs/coverageGap" } },
+    "newSuppressions": { "type": "array", "items": { "$ref": "#/$defs/newSuppression" } },
+    "redaction": { "$ref": "#/$defs/redactionSummary" },
+    "attestation": { "$ref": "#/$defs/attestation" }
+  },
+  "$defs": {
+    "sourceContext": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string", "enum": ["local", "github", "gitlab", "runner"] },
+        "repository": { "type": "string" },
+        "repositoryId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "commitSha": { "type": "string" },
+        "baseRef": { "type": "string" },
+        "pullRequest": { "type": "string" }
+      }
+    },
+    "location": {
+      "type": "object",
+      "required": ["file"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string" },
+        "startLine": { "type": "integer", "minimum": 0 },
+        "endLine": { "type": "integer", "minimum": 0 },
+        "column": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "targetObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "type": "string" },
+        "table": { "type": "string" },
+        "operation": { "type": "string" }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["ruleId", "group", "severity", "mode", "location", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "ruleId": { "type": "string", "minLength": 1 },
+        "group": { "type": "string", "minLength": 1 },
+        "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+        "mode": { "type": "string", "enum": ["advisory", "blocking"] },
+        "suppressed": { "type": "boolean" },
+        "suppressionState": { "type": "string", "enum": ["active", "historical", "pending", "approved"] },
+        "suppressionReason": { "type": "string" },
+        "location": { "$ref": "#/$defs/location" },
+        "targetObject": { "$ref": "#/$defs/targetObject" },
+        "message": { "type": "string" },
+        "impactEstimate": { "type": "string" },
+        "safeFixHint": { "type": "string" },
+        "docsUrl": { "type": "string" }
+      }
+    },
+    "coverageGap": {
+      "type": "object",
+      "required": ["category", "ruleId", "location", "detail"],
+      "additionalProperties": false,
+      "properties": {
+        "category": { "type": "string", "minLength": 1 },
+        "ruleId": { "type": "string", "minLength": 1 },
+        "location": { "$ref": "#/$defs/location" },
+        "construct": { "type": "string" },
+        "detail": { "type": "string" }
+      }
+    },
+    "newSuppression": {
+      "type": "object",
+      "required": ["ruleId", "location", "reason", "state", "approvedBy"],
+      "additionalProperties": false,
+      "properties": {
+        "ruleId": { "type": "string", "minLength": 1 },
+        "location": { "$ref": "#/$defs/location" },
+        "reason": { "type": "string" },
+        "state": { "type": "string", "enum": ["pending", "approved", "historical"] },
+        "approvedBy": { "type": "string" }
+      }
+    },
+    "redactionSummary": {
+      "type": "object",
+      "required": ["policyVersion", "droppedFieldCount", "ruleHits", "canaryPassed"],
+      "additionalProperties": false,
+      "properties": {
+        "policyVersion": { "type": "string", "minLength": 1 },
+        "droppedFieldCount": { "type": "integer", "minimum": 0 },
+        "ruleHits": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "canaryPassed": { "type": "boolean" }
+      }
+    },
+    "attestation": {
+      "type": "object",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "state": { "type": "string", "enum": ["unsigned", "signed"] },
+        "bundle": { "type": "string" }
+      }
+    }
+  }
+}
