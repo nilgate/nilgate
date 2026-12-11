@@ -1,0 +1,169 @@
+{
+  "schemaVersion": "0.1.0",
+  "scenarios": [
+    {
+      "id": "dogfood-01",
+      "name": "Thêm cột NOT NULL thiếu DEFAULT trên bảng hiện hữu demo_orders",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationFile": "drizzle/0001_add_not_null_column.sql",
+      "baseSql": "CREATE TABLE \"demo_orders\" (\"id\" uuid PRIMARY KEY NOT NULL, \"status\" text NOT NULL);",
+      "headSql": "ALTER TABLE \"demo_orders\" ADD COLUMN \"tenant_code\" text NOT NULL;",
+      "syntheticInternal": true,
+      "expectedOutcome": "FAIL",
+      "expectedExitCode": 1,
+      "expectedRules": [
+        {
+          "ruleId": "NG-DB-SQK-R03",
+          "file": "drizzle/0001_add_not_null_column.sql",
+          "minCount": 1,
+          "note": "Thêm cột NOT NULL không DEFAULT gây lỗi hoặc khóa viết lại bảng hiện hữu"
+        },
+        {
+          "ruleId": "NG-DB-SQK-L01",
+          "file": "drizzle/0001_add_not_null_column.sql",
+          "minCount": 1,
+          "note": "Thiếu SET lock_timeout trước ALTER TABLE"
+        }
+      ],
+      "notes": "Kịch bản tổng hợp BR-017 mô phỏng thêm cột NOT NULL thiếu DEFAULT trên bảng demo_orders."
+    },
+    {
+      "id": "dogfood-02",
+      "name": "CREATE INDEX thiếu CONCURRENTLY trên bảng hiện hữu demo_invoices",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationFile": "drizzle/0002_non_concurrent_index.sql",
+      "baseSql": "CREATE TABLE \"demo_invoices\" (\"id\" uuid PRIMARY KEY NOT NULL, \"issued_at\" timestamptz NOT NULL);",
+      "headSql": "CREATE INDEX \"idx_demo_invoices_issued_at\" ON \"demo_invoices\" USING btree (\"issued_at\");",
+      "syntheticInternal": true,
+      "expectedOutcome": "FAIL",
+      "expectedExitCode": 1,
+      "expectedRules": [
+        {
+          "ruleId": "NG-DB-SQK-R01",
+          "file": "drizzle/0002_non_concurrent_index.sql",
+          "minCount": 1,
+          "note": "CREATE INDEX thiếu CONCURRENTLY giữ khóa SHARE trên demo_invoices"
+        },
+        {
+          "ruleId": "NG-DB-SQK-L01",
+          "file": "drizzle/0002_non_concurrent_index.sql",
+          "minCount": 1,
+          "note": "Thiếu SET lock_timeout trước CREATE INDEX"
+        }
+      ],
+      "notes": "Kịch bản tổng hợp BR-017 mô phỏng tạo chỉ mục chặn ghi trên bảng demo_invoices."
+    },
+    {
+      "id": "dogfood-03",
+      "name": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID trên demo_invoices",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationFile": "drizzle/20260409120000_add_fk/migration.sql",
+      "baseSql": "CREATE TABLE \"demo_orders\" (\"id\" uuid PRIMARY KEY NOT NULL);\nCREATE TABLE \"demo_invoices\" (\"id\" uuid PRIMARY KEY NOT NULL, \"order_id\" uuid);",
+      "headSql": "ALTER TABLE \"demo_invoices\" ADD CONSTRAINT \"fk_demo_invoices_order\" FOREIGN KEY (\"order_id\") REFERENCES \"demo_orders\"(\"id\");",
+      "syntheticInternal": true,
+      "expectedOutcome": "FAIL",
+      "expectedExitCode": 1,
+      "expectedRules": [
+        {
+          "ruleId": "NG-DB-SQK-R02",
+          "file": "drizzle/20260409120000_add_fk/migration.sql",
+          "minCount": 1,
+          "note": "Thêm khóa ngoại thiếu NOT VALID khóa SHARE ROW EXCLUSIVE khi quét toàn bảng"
+        },
+        {
+          "ruleId": "NG-DB-SQK-L01",
+          "file": "drizzle/20260409120000_add_fk/migration.sql",
+          "minCount": 1,
+          "note": "Thiếu SET lock_timeout trước ADD CONSTRAINT"
+        }
+      ],
+      "notes": "Kịch bản tổng hợp BR-017 mô phỏng thêm khóa ngoại thiếu NOT VALID theo chuẩn Drizzle v1."
+    },
+    {
+      "id": "dogfood-04",
+      "name": "Sửa tệp lịch sử migration đã áp dụng trên nhánh chuẩn",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationFile": "drizzle/0000_initial_demo_sessions.sql",
+      "baseSql": "CREATE TABLE \"demo_sessions\" (\"id\" uuid PRIMARY KEY NOT NULL, \"expires_at\" timestamptz NOT NULL);",
+      "headSql": "CREATE TABLE \"demo_sessions\" (\"id\" uuid PRIMARY KEY NOT NULL, \"expires_at\" timestamptz NOT NULL, \"extra_flag\" boolean DEFAULT false NOT NULL);",
+      "syntheticInternal": true,
+      "expectedOutcome": "FAIL",
+      "expectedExitCode": 1,
+      "expectedRules": [
+        {
+          "ruleId": "NG-DB-DRZ-004",
+          "file": "drizzle/0000_initial_demo_sessions.sql",
+          "minCount": 1,
+          "note": "Chỉnh sửa nội dung tệp migration lịch sử đã có trên nhánh chuẩn (BR-057)"
+        }
+      ],
+      "notes": "Kịch bản tổng hợp BR-017 có baseSql và headSql khác nhau để xác minh gitdiff StatusModified và NG-DB-DRZ-004."
+    },
+    {
+      "id": "dogfood-05",
+      "name": "CREATE INDEX CONCURRENTLY nằm bên trong khối giao dịch BEGIN/COMMIT",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationFile": "drizzle/20260409120500_concurrent_in_tx/migration.sql",
+      "baseSql": "CREATE TABLE \"demo_sessions\" (\"id\" uuid PRIMARY KEY NOT NULL, \"user_ref\" text NOT NULL);",
+      "headSql": "BEGIN;\nCREATE INDEX CONCURRENTLY \"idx_demo_sessions_user_ref\" ON \"demo_sessions\" (\"user_ref\");\nCOMMIT;",
+      "syntheticInternal": true,
+      "expectedOutcome": "FAIL",
+      "expectedExitCode": 1,
+      "expectedRules": [
+        {
+          "ruleId": "NG-DB-DRZ-002",
+          "file": "drizzle/20260409120500_concurrent_in_tx/migration.sql",
+          "minCount": 1,
+          "note": "PostgreSQL từ chối CREATE INDEX CONCURRENTLY bên trong transaction đang mở"
+        }
+      ],
+      "notes": "Kịch bản tổng hợp BR-017 mô phỏng xung đột transaction của CONCURRENTLY (SPEC-009)."
+    },
+    {
+      "id": "dogfood-06",
+      "name": "Policy RLS PERMISSIVE dùng USING (true) cho PUBLIC trên demo_orders",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationFile": "drizzle/0003_rls_permissive_public.sql",
+      "baseSql": "CREATE TABLE \"demo_orders\" (\"id\" uuid PRIMARY KEY NOT NULL);\nALTER TABLE \"demo_orders\" ENABLE ROW LEVEL SECURITY;",
+      "headSql": "CREATE POLICY \"open_all_demo_orders\" ON \"demo_orders\" AS PERMISSIVE FOR ALL TO PUBLIC USING (true) WITH CHECK (true);",
+      "syntheticInternal": true,
+      "expectedOutcome": "FAIL",
+      "expectedExitCode": 1,
+      "expectedRules": [
+        {
+          "ruleId": "NG-DB-RLS-002",
+          "file": "drizzle/0003_rls_permissive_public.sql",
+          "minCount": 1,
+          "note": "Policy PERMISSIVE mở quyền ghi luôn đúng cho PUBLIC vi phạm BR-029"
+        }
+      ],
+      "notes": "Kịch bản tổng hợp BR-017 mô phỏng lỗ hổng RLS mở toàn quyền trên demo_orders (SPEC-012)."
+    },
+    {
+      "id": "dogfood-07",
+      "name": "Migration tạo bảng mới sạch có SET lock_timeout",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationFile": "drizzle/0004_create_clean_demo_items.sql",
+      "baseSql": "",
+      "headSql": "SET lock_timeout = '2s';\nCREATE TABLE IF NOT EXISTS \"demo_items\" (\n  \"id\" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,\n  \"title\" text NOT NULL,\n  \"created_at\" timestamptz DEFAULT now() NOT NULL\n);",
+      "syntheticInternal": true,
+      "expectedOutcome": "PASS",
+      "expectedExitCode": 0,
+      "expectedRules": [],
+      "notes": "Kịch bản tổng hợp BR-017 sạch hoàn toàn: tạo bảng mới có lock_timeout, kỳ vọng 0 FP."
+    },
+    {
+      "id": "dogfood-08",
+      "name": "Kịch bản SQL động DO $$ EXECUTE vượt ngoài phân tích tĩnh",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationFile": "drizzle/20260409121000_dynamic_do_execute/migration.sql",
+      "baseSql": "CREATE TABLE \"demo_orders\" (\"id\" uuid PRIMARY KEY NOT NULL);",
+      "headSql": "DO $$ BEGIN EXECUTE 'ALTER TABLE demo_orders ADD COLUMN dyn_' || 'col text'; END $$;",
+      "syntheticInternal": true,
+      "expectedOutcome": "INCOMPLETE",
+      "expectedExitCode": 3,
+      "expectedRules": [],
+      "notes": "Kịch bản tổng hợp BR-017 kiểm chứng bất biến INCOMPLETE bắt buộc thoát mã 3 (BR-001/BR-020)."
+    }
+  ]
+}
