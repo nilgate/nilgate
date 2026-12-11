@@ -1,0 +1,135 @@
+version: "2"
+
+run:
+  timeout: 2m
+
+linters:
+  default: none
+  enable:
+    - depguard
+    - dupl
+    - errcheck
+    - funlen
+    - gosec
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+
+  settings:
+    funlen:
+      lines: 60
+      statements: -1
+      ignore-comments: false
+    dupl:
+      threshold: 100
+    depguard:
+      rules:
+        db-domain:
+          files:
+            - "**/internal/groups/**/features/**/domain/**"
+          deny:
+            - pkg: "os"
+              desc: "Tầng domain cấm IO/hệ điều hành (05-tech-spec §2.1)"
+            - pkg: "os/exec"
+              desc: "Tầng domain cấm chạy tiến trình con"
+            - pkg: "net"
+              desc: "Tầng domain cấm truy cập mạng"
+            - pkg: "syscall"
+              desc: "Tầng domain cấm syscall"
+            - pkg: "io/fs"
+              desc: "Tầng domain cấm đọc hệ tệp"
+            - pkg: "io/ioutil"
+              desc: "Tầng domain cấm IO"
+            - pkg: "path/filepath"
+              desc: "Tầng domain cấm phụ thuộc đường dẫn OS"
+            - pkg: "database/sql"
+              desc: "Tầng domain cấm driver CSDL"
+            - pkg: "plugin"
+              desc: "Tầng domain cấm nạp plugin động"
+            - pkg: "github.com/jackc/pgx"
+              desc: "Tầng domain cấm driver pgx"
+            - pkg: "github.com/tetratelabs/wazero"
+              desc: "Tầng domain cấm runtime WASM"
+            - pkg: "github.com/wasilibs/go-pgquery"
+              desc: "Tầng domain cấm parser hạ tầng"
+            - pkg: "github.com/nilgate/nilgate/internal/pgparse"
+              desc: "Tầng domain cấm phụ thuộc internal/pgparse"
+            - pkg: "github.com/nilgate/nilgate/internal/config"
+              desc: "Tầng domain cấm phụ thuộc internal/config"
+            - pkg: "github.com/nilgate/nilgate/internal/gitdiff"
+              desc: "Tầng domain cấm phụ thuộc internal/gitdiff"
+            - pkg: "github.com/nilgate/nilgate/internal/engine"
+              desc: "Tầng domain cấm phụ thuộc internal/engine"
+            - pkg: "github.com/nilgate/nilgate/cmd"
+              desc: "Tầng domain cấm phụ thuộc ngược vào cmd/"
+        db-application:
+          files:
+            - "**/internal/groups/**/features/**/application/**"
+          deny:
+            - pkg: "os/exec"
+              desc: "Tầng application cấm gọi tiến trình con trực tiếp"
+            - pkg: "database/sql"
+              desc: "Tầng application cấm gọi driver CSDL trực tiếp"
+            - pkg: "github.com/jackc/pgx"
+              desc: "Tầng application cấm phụ thuộc pgx trực tiếp"
+            - pkg: "github.com/tetratelabs/wazero"
+              desc: "Tầng application cấm phụ thuộc wazero trực tiếp"
+            - pkg: "github.com/wasilibs/go-pgquery"
+              desc: "Tầng application cấm phụ thuộc go-pgquery trực tiếp"
+            - pkg: "github.com/nilgate/nilgate/internal/pgparse"
+              desc: "Tầng application cấm phụ thuộc internal/pgparse trực tiếp"
+            - pkg: "github.com/nilgate/nilgate/cmd"
+              desc: "Tầng application cấm phụ thuộc ngược vào cmd/"
+        db-shared:
+          files:
+            - "**/internal/groups/**/shared/**"
+          deny:
+            - pkg: "os/exec"
+              desc: "Gói shared cấm gọi tiến trình con"
+            - pkg: "database/sql"
+              desc: "Gói shared cấm driver CSDL"
+            - pkg: "github.com/jackc/pgx"
+              desc: "Gói shared cấm driver pgx"
+            - pkg: "github.com/tetratelabs/wazero"
+              desc: "Gói shared cấm wazero"
+            - pkg: "github.com/wasilibs/go-pgquery"
+              desc: "Gói shared cấm go-pgquery"
+            - pkg: "github.com/nilgate/nilgate/internal/pgparse"
+              desc: "Gói shared cấm internal/pgparse"
+            - pkg: "github.com/nilgate/nilgate/internal/groups/db/features"
+              desc: "Gói shared cấm import ngược vào features/"
+            - pkg: "github.com/nilgate/nilgate/cmd"
+              desc: "Gói shared cấm phụ thuộc ngược vào cmd/"
+
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - gosec
+      # Các vị trí lõi đã kiểm duyệt an toàn (E0-S1): đường dẫn CLI/Git đã kiểm chặt chống option injection & symlink.
+      - path: ^cmd/nilgate/output_guard(_git)?\.go$
+        linters:
+          - gosec
+        text: "G(204|702|703):"
+      - path: ^internal/config/(config|policy_tamper)\.go$
+        linters:
+          - gosec
+        text: "G304:"
+      - path: ^internal/config/git_tree\.go$
+        linters:
+          - gosec
+        text: "G204:"
+      - path: ^internal/engine/suppression_files\.go$
+        linters:
+          - gosec
+        text: "G304:"
+      - path: ^internal/engine/canary\.go$
+        linters:
+          - gosec
+        text: "G101:"
+      - path: ^internal/gitdiff/gitdiff\.go$
+        linters:
+          - gosec
+        text: "G204:"

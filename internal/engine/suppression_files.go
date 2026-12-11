@@ -63,7 +63,7 @@ func readSafeWorkingTreeFile(workDir, cleanRel string) ([]byte, bool) {
 	if err != nil {
 		return nil, false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	st, err := f.Stat()
 	if err != nil || !st.Mode().IsRegular() || st.Size() > maxSuppressionFileBytes {

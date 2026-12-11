@@ -15,7 +15,7 @@ import (
 const ErrCodeRedactionCanaryFailed = "ERR_REDACTION_CANARY_FAILED"
 
 // ErrRedactionCanaryFailed là lỗi fail-closed khi CanaryGate không đạt và toàn bộ payload báo cáo bị xóa trắng.
-var ErrRedactionCanaryFailed = errors.New("ERR_REDACTION_CANARY_FAILED: Output-sink redaction canary self-test failed; report payload suppressed fail-closed.")
+var ErrRedactionCanaryFailed = errors.New("ERR_REDACTION_CANARY_FAILED: Output-sink redaction canary self-test failed; report payload suppressed fail-closed")
 
 var ruleModeCeilings = map[string]config.Mode{
 	config.RulePolicyTamper: config.ModeAdvisory, // NG-CORE-POL-001 chỉ được tối đa ở mức advisory (SDD §3)

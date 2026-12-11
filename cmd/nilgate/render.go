@@ -19,27 +19,27 @@ func renderAndWriteReport(workDir, groupName, format, lang, targetKey, outPath s
 	case "json":
 		rendered, err = json.MarshalIndent(rep, "", "  ")
 		if err != nil {
-			fmt.Fprintf(stderr, "nilgate %s: encode json: %v\n", groupName, err)
+			_, _ = fmt.Fprintf(stderr, "nilgate %s: encode json: %v\n", groupName, err)
 			return exitcode.ToolError
 		}
 		rendered = append(rendered, '\n')
 	case "sarif":
 		rendered, err = report.RenderSARIF(rep)
 		if err != nil {
-			fmt.Fprintf(stderr, "nilgate %s: encode sarif: %v\n", groupName, err)
+			_, _ = fmt.Fprintf(stderr, "nilgate %s: encode sarif: %v\n", groupName, err)
 			return exitcode.ToolError
 		}
 		rendered = append(rendered, '\n')
 	case "markdown":
 		rendered = []byte(report.RenderMarkdown(rep, lang, targetKey))
 	default:
-		fmt.Fprintf(stderr, "nilgate %s: unsupported --format %q (supported: text, json, sarif, markdown)\n", groupName, format)
+		_, _ = fmt.Fprintf(stderr, "nilgate %s: unsupported --format %q (supported: text, json, sarif, markdown)\n", groupName, format)
 		return exitcode.ToolError
 	}
 
 	if outPath != "" {
 		if err := writeReportSafely(workDir, outPath, rendered); err != nil {
-			fmt.Fprintf(stderr, "nilgate %s: %v\n", groupName, err)
+			_, _ = fmt.Fprintf(stderr, "nilgate %s: %v\n", groupName, err)
 			return exitcode.ToolError
 		}
 	} else {

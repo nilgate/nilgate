@@ -196,7 +196,7 @@ func (e *Engine) resolveEvaluationTime(trustedBaseRef, override string) (time.Ti
 		return e.nowFunc(), nil
 	}
 	if trustedBaseRef != "" {
-		return time.Time{}, fmt.Errorf("%s: Evaluation clock override is forbidden when running with a locked policy base.", config.ErrCodeClockOverrideForbidden)
+		return time.Time{}, fmt.Errorf("%s: Evaluation clock override is forbidden when running with a locked policy base", config.ErrCodeClockOverrideForbidden)
 	}
 	parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(override))
 	if err != nil {

@@ -56,13 +56,13 @@ var newKernel = func() *engine.Engine {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprint(stdout, usageText)
+		_, _ = fmt.Fprint(stdout, usageText)
 		return exitcode.Pass
 	}
 
 	switch args[0] {
 	case "-h", "--help", "help":
-		fmt.Fprint(stdout, usageText)
+		_, _ = fmt.Fprint(stdout, usageText)
 		return exitcode.Pass
 
 	case "-v", "--version", "version":
@@ -75,7 +75,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runGroup(args[0], args[1:], stdout, stderr)
 
 	default:
-		fmt.Fprintf(stderr, "nilgate: unknown command %q\nRun 'nilgate --help' for usage.\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "nilgate: unknown command %q\nRun 'nilgate --help' for usage.\n", args[0])
 		return exitcode.ToolError
 	}
 }
@@ -83,25 +83,30 @@ func run(args []string, stdout, stderr io.Writer) int {
 func runVersion(args []string, stdout, stderr io.Writer) int {
 	info := version.Current()
 	if len(args) == 0 {
-		fmt.Fprintln(stdout, info.String())
+		_, _ = fmt.Fprintln(stdout, info.String())
 		return exitcode.Pass
 	}
 	if len(args) == 1 && args[0] == "--json" {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(info); err != nil {
-			fmt.Fprintf(stderr, "nilgate: encode version json: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "nilgate: encode version json: %v\n", err)
 			return exitcode.ToolError
 		}
 		return exitcode.Pass
 	}
-	fmt.Fprintf(stderr, "nilgate: unknown flag for version: %q\n", args[0])
+	_, _ = fmt.Fprintf(stderr, "nilgate: unknown flag for version: %q\n", args[0])
 	return exitcode.ToolError
 }
 
 func runConfig(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] != "validate" {
-		fmt.Fprintln(stderr, "usage: nilgate config validate [--config <path>] [--policy-base <ref>] [--json]")
+	if len(args) < 1 {
+		_, _ = fmt.Fprintln(stderr, "usage: nilgate config validate [--config <path>] [--policy-base <ref>] [--json]")
+		return exitcode.ToolError
+	}
+	subCmd, rest := args[0], args[1:]
+	if subCmd != "validate" {
+		_, _ = fmt.Fprintln(stderr, "usage: nilgate config validate [--config <path>] [--policy-base <ref>] [--json]")
 		return exitcode.ToolError
 	}
 	fs := flag.NewFlagSet("config validate", flag.ContinueOnError)
@@ -109,18 +114,18 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 	cfgPath := fs.String("config", "", "Path to nilgate.yaml")
 	policyBase := fs.String("policy-base", "", "Trusted git ref for blocking policy")
 	asJSON := fs.Bool("json", false, "Emit JSON output")
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := fs.Parse(rest); err != nil {
 		return exitcode.ToolError
 	}
 
 	cwd, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintf(stderr, "nilgate config validate: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "nilgate config validate: %v\n", err)
 		return exitcode.ToolError
 	}
 	loaded, err := config.Load(cwd, *cfgPath, *policyBase)
 	if err != nil {
-		fmt.Fprintf(stderr, "nilgate config validate: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "nilgate config validate: %v\n", err)
 		return exitcode.ToolError
 	}
 
@@ -140,7 +145,7 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 		return exitcode.Pass
 	}
 
-	fmt.Fprintf(stdout, "config valid (source=%s, defaultMode=%s, rules=%d, policyDigest=%s)\n",
+	_, _ = fmt.Fprintf(stdout, "config valid (source=%s, defaultMode=%s, rules=%d, policyDigest=%s)\n",
 		loaded.PolicySource, loaded.Config.DefaultMode, len(loaded.Config.Rules), loaded.PolicyDigest)
 	return exitcode.Pass
 }
@@ -177,7 +182,7 @@ func runGroup(groupName string, args []string, stdout, stderr io.Writer) int {
 		Groups:           []string{groupName},
 	})
 	if err != nil {
-		fmt.Fprintf(stderr, "nilgate %s: %v\n", groupName, err)
+		_, _ = fmt.Fprintf(stderr, "nilgate %s: %v\n", groupName, err)
 		return exitcode.ToolError
 	}
 
@@ -187,7 +192,7 @@ func runGroup(groupName string, args []string, stdout, stderr io.Writer) int {
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		fmt.Fprintf(stderr, "nilgate %s: %v\n", groupName, err)
+		_, _ = fmt.Fprintf(stderr, "nilgate %s: %v\n", groupName, err)
 		return exitcode.ToolError
 	}
 	return renderAndWriteReport(cwd, groupName, *format, renderLang, *targetKey, *outPath, rep, stdout, stderr)
@@ -207,15 +212,15 @@ func validateGroupOverrideFlags(fs *flag.FlagSet, groupName, policyBase, evalTim
 	if langSet {
 		cliLang = lang
 		if cliLang != "en" && cliLang != "vi" {
-			fmt.Fprintf(stderr, "nilgate %s: unsupported --lang %q (supported: en, vi)\n", groupName, cliLang)
+			_, _ = fmt.Fprintf(stderr, "nilgate %s: unsupported --lang %q (supported: en, vi)\n", groupName, cliLang)
 			return "", false
 		}
 	}
 	if evalTimeSet && evalTime == "" {
 		if policyBase != "" {
-			fmt.Fprintf(stderr, "nilgate %s: %s: Evaluation clock override is forbidden when running with a locked policy base.\n", groupName, config.ErrCodeClockOverrideForbidden)
+			_, _ = fmt.Fprintf(stderr, "nilgate %s: %s: Evaluation clock override is forbidden when running with a locked policy base\n", groupName, config.ErrCodeClockOverrideForbidden)
 		} else {
-			fmt.Fprintf(stderr, "nilgate %s: %s: invalid evaluation time override (expected RFC3339)\n", groupName, config.ErrConfigSchemaInvalid)
+			_, _ = fmt.Fprintf(stderr, "nilgate %s: %s: invalid evaluation time override (expected RFC3339)\n", groupName, config.ErrConfigSchemaInvalid)
 		}
 		return "", false
 	}

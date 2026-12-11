@@ -214,5 +214,5 @@ func sanitizeRepoRelativePath(rawPath string) (string, error) {
 }
 
 func invalidConfigPathError() error {
-	return fmt.Errorf("%s: Configuration file does not match GatePolicy schema: path must be repository-relative.", ErrConfigSchemaInvalid)
+	return fmt.Errorf("%s: Configuration file does not match GatePolicy schema: path must be repository-relative", ErrConfigSchemaInvalid)
 }

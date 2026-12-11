@@ -212,7 +212,7 @@ func writeTempReportFile(tmpFile *os.File, data []byte) error {
 }
 
 func unsafeOutputPathError(detail string) error {
-	return fmt.Errorf("%s: Refusing to write report to symlink or tracked repository source file (%s).", ErrCodeUnsafeOutputPath, detail)
+	return fmt.Errorf("%s: Refusing to write report to symlink or tracked repository source file (%s)", ErrCodeUnsafeOutputPath, detail)
 }
 
 func outputWriteFailedError(err error) error {

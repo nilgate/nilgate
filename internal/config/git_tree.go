@@ -58,7 +58,7 @@ func isValidHexSHA(sha string) bool {
 	}
 	for i := 0; i < len(sha); i++ {
 		c := sha[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
@@ -66,7 +66,7 @@ func isValidHexSHA(sha string) bool {
 }
 
 func unresolvableBaseError() error {
-	return fmt.Errorf("%s: Trusted policy base git revision could not be verified (ensure full git history is fetched).", ErrPolicyBaseUnresolvable)
+	return fmt.Errorf("%s: Trusted policy base git revision could not be verified (ensure full git history is fetched)", ErrPolicyBaseUnresolvable)
 }
 
 // ReadTreeBlob đọc nội dung tệp blob thường (100644/100755) tại relPath từ cây Git của commitSHA.
@@ -147,7 +147,7 @@ func checkGitTreeParentDirs(workDir, baseSHA, relPath string) error {
 			return nil
 		}
 		if entry.objType != "tree" || entry.mode != "040000" {
-			return fmt.Errorf("%s: Configuration file does not match GatePolicy schema: git parent entry is not a directory.", ErrConfigSchemaInvalid)
+			return fmt.Errorf("%s: Configuration file does not match GatePolicy schema: git parent entry is not a directory", ErrConfigSchemaInvalid)
 		}
 	}
 	return nil
@@ -169,7 +169,7 @@ func readRegularBlobFromGitTree(workDir, baseSHA, relPath string, strictNonRegul
 	}
 	if entry.objType != "blob" || (entry.mode != "100644" && entry.mode != "100755") {
 		if strictNonRegular {
-			return nil, false, fmt.Errorf("%s: Configuration file does not match GatePolicy schema: git entry must be a regular file.", ErrConfigSchemaInvalid)
+			return nil, false, fmt.Errorf("%s: Configuration file does not match GatePolicy schema: git entry must be a regular file", ErrConfigSchemaInvalid)
 		}
 		return nil, false, nil
 	}

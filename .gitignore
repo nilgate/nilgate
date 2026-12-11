@@ -1,6 +1,10 @@
-# Build outputs
+# Build outputs & local subtool cache
 /dist/
 /bin/
+.bin/
+.cache/
+.local-secrets/
+.env
 *.exe
 *.test
 *.out
