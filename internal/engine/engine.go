@@ -20,6 +20,7 @@ import (
 type RunRequest struct {
 	WorkDir        string
 	Config         config.Config
+	BaseRef        string
 	ChangedFiles   map[string]bool      // nil khi tắt phạm vi diff
 	ChangedDetails []gitdiff.FileChange // đầy đủ sự kiện A/C/M/R/D/T khi bật phạm vi diff
 	Redactor       *redact.Redactor
@@ -81,9 +82,10 @@ type Options struct {
 	DiffBaseRef      string // ghi đè config.DiffScope.BaseRef khi được truyền
 	DisableDiff      bool
 	Groups           []string
-	EvalTimeOverride string          // ghi đè mốc thời gian đánh giá RFC3339 (bị cấm khi dùng TrustedBaseRef)
-	Lang             string          // ngôn ngữ hiển thị ("en" | "vi"); rỗng sẽ dùng lang của cấu hình
-	RegisteredRules  map[string]bool // danh mục mã quy tắc đã đăng ký để kiểm miễn trừ (nil nếu không giới hạn)
+	EvalTimeOverride string                     // ghi đè mốc thời gian đánh giá RFC3339 (bị cấm khi dùng TrustedBaseRef)
+	Lang             string                     // ngôn ngữ hiển thị ("en" | "vi"); rỗng sẽ dùng lang của cấu hình
+	RegisteredRules  map[string]bool            // danh mục mã quy tắc đã đăng ký để kiểm miễn trừ (nil nếu không giới hạn)
+	CommentScanner   suppression.CommentScanner // bộ quét chú thích SQL tùy biến (nil sẽ dùng ScanSQLComments mặc định)
 }
 
 // Execute chạy các nhóm kiểm chứng được yêu cầu và sinh báo cáo EvidenceReport.v0 đã che lọc.
@@ -114,13 +116,15 @@ func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceRep
 	red := redact.New()
 	appendTamperFinding(rep, loaded.TamperFinding, loaded.Config, effectiveLang, red)
 
-	changedFiles, changedDetails, codes, incompleteReasons := resolveDiffScope(workDir, opts, loaded.Config, baseRef)
+	changedFiles, changedDetails, effectiveBaseRef, codes, incompleteReasons := resolveDiffScope(workDir, opts, loaded.Config, baseRef, loaded.BaseCommitSHA)
 	e.runGroups(ctx, groupRunContext{
 		workDir:           workDir,
 		groups:            opts.Groups,
 		cfg:               loaded.Config,
+		baseRef:           effectiveBaseRef,
 		baseCommitSHA:     loaded.BaseCommitSHA,
 		registeredRules:   opts.RegisteredRules,
+		commentScanner:    opts.CommentScanner,
 		changedFiles:      changedFiles,
 		changedDetails:    changedDetails,
 		red:               red,
@@ -140,8 +144,10 @@ type groupRunContext struct {
 	workDir           string
 	groups            []string
 	cfg               config.Config
+	baseRef           string
 	baseCommitSHA     string
 	registeredRules   map[string]bool
+	commentScanner    suppression.CommentScanner
 	changedFiles      map[string]bool
 	changedDetails    []gitdiff.FileChange
 	red               *redact.Redactor
@@ -163,6 +169,7 @@ func (e *Engine) runGroups(ctx context.Context, rctx groupRunContext, rep *repor
 		gr := plugin.Run(ctx, RunRequest{
 			WorkDir:        rctx.workDir,
 			Config:         rctx.cfg,
+			BaseRef:        rctx.baseRef,
 			ChangedFiles:   rctx.changedFiles,
 			ChangedDetails: rctx.changedDetails,
 			Redactor:       rctx.red,

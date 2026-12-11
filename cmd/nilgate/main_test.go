@@ -50,7 +50,7 @@ func TestRunConfigValidateDefault(t *testing.T) {
 }
 
 func TestRunPlannedSubcommandEmitsEvidenceReportIncomplete(t *testing.T) {
-	for _, cmd := range []string{"db", "web", "trust", "ops", "ai"} {
+	for _, cmd := range []string{"web", "trust", "ops", "ai"} {
 		var out, errOut bytes.Buffer
 		code := run([]string{cmd, "--format", "json"}, &out, &errOut)
 		if code != exitcode.Incomplete {

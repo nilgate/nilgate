@@ -105,6 +105,7 @@ func getFileSuppressionAnalysis(rctx groupRunContext, rawFile string) (string, s
 		BaseFileBytes:        baseBytes,
 		HasBaseFile:          hasBase,
 		RegisteredRules:      rctx.registeredRules,
+		Scanner:              rctx.commentScanner,
 		EvaluationTime:       rctx.now,
 		PolicyLockedFromBase: rctx.baseCommitSHA != "",
 		Lang:                 rctx.lang,

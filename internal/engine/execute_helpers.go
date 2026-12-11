@@ -98,19 +98,23 @@ func applyGroupCoverageGaps(gaps []report.CoverageGap, red *redact.Redactor, rep
 }
 
 // resolveDiffScope phân giải danh sách tệp thay đổi theo PR; thất bại chuyển về INCOMPLETE (mã 3) theo D6.
-func resolveDiffScope(workDir string, opts Options, cfg config.Config, baseRef string) (map[string]bool, []gitdiff.FileChange, []int, []string) {
+func resolveDiffScope(workDir string, opts Options, cfg config.Config, baseRef, policyBaseSHA string) (map[string]bool, []gitdiff.FileChange, string, []int, []string) {
 	codes := make([]int, 0, len(opts.Groups)+1)
 	incompleteReasons := make([]string, 0)
 	if opts.DisableDiff || !cfg.DiffScope.Enabled || baseRef == "" {
-		return nil, nil, codes, incompleteReasons
+		return nil, nil, policyBaseSHA, codes, incompleteReasons
 	}
 	diffRes, err := gitdiff.ChangedFiles(workDir, baseRef)
 	if err != nil {
 		codes = append(codes, exitcode.Incomplete)
 		incompleteReasons = append(incompleteReasons, fmt.Sprintf("diff-scope unavailable: %v", err))
-		return nil, nil, codes, incompleteReasons
+		return nil, nil, "", codes, incompleteReasons
 	}
-	return diffRes.Files, diffRes.Changes, codes, incompleteReasons
+	effectiveBase := diffRes.MergeBase
+	if effectiveBase == "" {
+		effectiveBase = baseRef
+	}
+	return diffRes.Files, diffRes.Changes, effectiveBase, codes, incompleteReasons
 }
 
 // applyGroupFindings áp chế độ cưỡng chế, xóa cờ miễn trừ từ plugin, kiểm miễn trừ hợp lệ và che lọc D8.

@@ -11,6 +11,7 @@ import (
 	"github.com/nilgate/nilgate/internal/config"
 	"github.com/nilgate/nilgate/internal/engine"
 	"github.com/nilgate/nilgate/internal/exitcode"
+	"github.com/nilgate/nilgate/internal/groups/db"
 	"github.com/nilgate/nilgate/internal/version"
 )
 
@@ -50,8 +51,9 @@ Exit codes (precedence 2 > 1 > 3 > 0):
 `
 
 var newKernel = func() *engine.Engine {
-	// Khởi tạo Lõi kiểm chứng chưa đăng ký plugin miền cụ thể.
-	return engine.New()
+	eng := engine.New()
+	eng.Register(db.New())
+	return eng
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -71,7 +73,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "config":
 		return runConfig(args[1:], stdout, stderr)
 
-	case "db", "web", "trust", "ops", "ai":
+	case "db":
+		return runDB(args[1:], stdout, stderr)
+
+	case "web", "trust", "ops", "ai":
 		return runGroup(args[0], args[1:], stdout, stderr)
 
 	default:

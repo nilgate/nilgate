@@ -134,8 +134,8 @@ func TestOutputGuardParentSymlinkTrackedAndValidAtomicWrite(t *testing.T) {
 
 		var out, errOut bytes.Buffer
 		code := run([]string{"db", "--no-diff", "--format", "json", "--output", "out/report.json"}, &out, &errOut)
-		if code != exitcode.Incomplete {
-			t.Fatalf("kỳ vọng mã thoát 3 (db plugin chưa cài), nhận code=%d stderr=%s", code, errOut.String())
+		if code != exitcode.Pass {
+			t.Fatalf("kỳ vọng mã thoát 0 (db plugin PASS trên kho trống), nhận code=%d stderr=%s", code, errOut.String())
 		}
 		info, err := os.Stat(filepath.Join(dir, "out", "report.json"))
 		if err != nil {
