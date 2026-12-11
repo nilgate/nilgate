@@ -214,4 +214,18 @@ func TestGitTreeParentSymlinkAndLiteralPathspec(t *testing.T) {
 			t.Fatalf("kết quả không đúng khi đường dẫn chỉ định không tồn tại trên base: %+v", loaded)
 		}
 	})
+
+	t.Run("ReadTreeBlob đọc đúng blob thường và từ chối SHA/path không hợp lệ", func(t *testing.T) {
+		dir, baseSHA, _ := setupMainPolicyRepo(t, tc001BaseYAML)
+		raw, found, err := ReadTreeBlob(dir, baseSHA, "nilgate.yaml")
+		if err != nil || !found || len(raw) == 0 {
+			t.Fatalf("ReadTreeBlob phải đọc được nilgate.yaml: err=%v found=%v", err, found)
+		}
+		if _, _, err := ReadTreeBlob(dir, "not-a-sha", "nilgate.yaml"); err == nil || !strings.Contains(err.Error(), ErrPolicyBaseUnresolvable) {
+			t.Fatalf("ReadTreeBlob phải từ chối SHA sai với %s, nhận: %v", ErrPolicyBaseUnresolvable, err)
+		}
+		if _, _, err := ReadTreeBlob(dir, baseSHA, "../nilgate.yaml"); err == nil || !strings.Contains(err.Error(), ErrConfigSchemaInvalid) {
+			t.Fatalf("ReadTreeBlob phải từ chối path thoát kho với %s, nhận: %v", ErrConfigSchemaInvalid, err)
+		}
+	})
 }

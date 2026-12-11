@@ -1,131 +1,47 @@
 package suppression
 
 import (
-	"bufio"
-	"fmt"
-	"regexp"
 	"strings"
 	"time"
 )
 
-// Directive represents a parsed inline `nilgate-ignore` comment.
-//
-// Supported syntax (in SQL `--`, JS/TS/Go `//`, YAML/Shell `#`):
-//
-//	-- nilgate-ignore: NG-DB-DRZ-002 reason="executed outside tx by custom runner"
-//	-- nilgate-ignore: NG-DB-SQK-001 reason="tiny lookup table" until=2027-01-15
-//
-// Per Gate M1: `reason` is mandatory; `until` is optional (immutable historical
-// SQL migrations do not require expiration dates), but if present it is checked
-// against the current UTC date.
+// Directive biểu diễn một chỉ thị miễn trừ nội tuyến `nilgate-ignore` đã được phân tích từ token chú thích SQL.
 type Directive struct {
 	RuleID      string
 	Reason      string
 	Until       *time.Time
+	File        string
 	Line        int
-	TargetLine  int // directive applies to same line or immediately following non-empty line
+	TargetLine  int // áp dụng cho cùng dòng (inline) hoặc dòng không rỗng kế tiếp (standalone)
 	Valid       bool
+	State       State
 	InvalidNote string
 }
 
-var (
-	rePrefix = regexp.MustCompile(`(?:--|//|#)\s*nilgate-ignore\s*:\s*(.+)$`)
-	reRuleID = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._\-]{1,63})\b(.*)$`)
-	reReason = regexp.MustCompile(`reason\s*=\s*"([^"]+)"`)
-	reUntil  = regexp.MustCompile(`\buntil\s*=\s*(\d{4}-\d{2}-\d{2})\b`)
-)
-
-// Parse extracts all nilgate-ignore directives from source text.
-func Parse(content string, now time.Time) []Directive {
-	out := make([]Directive, 0)
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	lines := make([]string, 0)
-	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
-	}
-
-	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
-
-	for i, line := range lines {
-		lineNum := i + 1
-		m := rePrefix.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		rest := strings.TrimSpace(m[1])
-		rm := reRuleID.FindStringSubmatch(rest)
-		if rm == nil {
-			out = append(out, Directive{
-				Line:        lineNum,
-				Valid:       false,
-				InvalidNote: "missing rule ID in nilgate-ignore directive",
-			})
-			continue
-		}
-
-		ruleID := rm[1]
-		attrs := rm[2]
-
-		d := Directive{
-			RuleID: ruleID,
-			Line:   lineNum,
-		}
-
-		// Determine if comment is inline on code line or standalone above the next line.
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "--") || strings.HasPrefix(trimmed, "//") || strings.HasPrefix(trimmed, "#") {
-			// Standalone comment: target next non-blank line.
-			d.TargetLine = lineNum + 1
-			for j := i + 1; j < len(lines); j++ {
-				if strings.TrimSpace(lines[j]) != "" {
-					d.TargetLine = j + 1
-					break
-				}
-			}
-		} else {
-			d.TargetLine = lineNum
-		}
-
-		reasonMatch := reReason.FindStringSubmatch(attrs)
-		if reasonMatch == nil || strings.TrimSpace(reasonMatch[1]) == "" {
-			d.Valid = false
-			d.InvalidNote = fmt.Sprintf("nilgate-ignore for %s requires a non-empty reason=\"...\"", ruleID)
-			out = append(out, d)
-			continue
-		}
-		d.Reason = strings.TrimSpace(reasonMatch[1])
-
-		if untilMatch := reUntil.FindStringSubmatch(attrs); untilMatch != nil {
-			parsedDate, err := time.Parse("2006-01-02", untilMatch[1])
-			if err != nil {
-				d.Valid = false
-				d.InvalidNote = fmt.Sprintf("invalid until date %q (expected YYYY-MM-DD)", untilMatch[1])
-				out = append(out, d)
-				continue
-			}
-			d.Until = &parsedDate
-			if today.After(parsedDate) {
-				d.Valid = false
-				d.InvalidNote = fmt.Sprintf("suppression for %s expired on %s", ruleID, untilMatch[1])
-				out = append(out, d)
-				continue
-			}
-		}
-
-		d.Valid = true
-		out = append(out, d)
-	}
-	return out
+// CanSuppressBlocking chỉ cho phép miễn trừ quy tắc blocking khi chỉ thị hợp lệ và ở trạng thái active hoặc historical.
+func (d Directive) CanSuppressBlocking() bool {
+	return d.Valid && (d.State == StateActive || d.State == StateHistorical)
 }
 
-// Match returns the active valid Directive suppressing (ruleID, line), if any.
-// When line <= 0 (file-level finding), a file-top directive on line 1 matches.
+// Parse trích xuất các chỉ thị nilgate-ignore từ nội dung SQL ở chế độ cục bộ (không khóa base).
+func Parse(content string, now time.Time) []Directive {
+	return AnalyzeSQL(AnalyzeOptions{
+		SQLBytes:             []byte(content),
+		EvaluationTime:       now,
+		PolicyLockedFromBase: false,
+	}).Directives
+}
+
+// Match tìm chỉ thị hợp lệ đang có hiệu lực miễn trừ cho cặp (ruleID, line); cấm tuyệt đối wildcard '*'.
 func Match(directives []Directive, ruleID string, line int) (Directive, bool) {
+	if ruleID == "" || ruleID == "*" {
+		return Directive{}, false
+	}
 	for _, d := range directives {
-		if !d.Valid {
+		if !d.CanSuppressBlocking() {
 			continue
 		}
-		if d.RuleID != ruleID && d.RuleID != "*" {
+		if d.RuleID != ruleID {
 			continue
 		}
 		if line <= 0 && d.Line == 1 {
@@ -136,4 +52,26 @@ func Match(directives []Directive, ruleID string, line int) (Directive, bool) {
 		}
 	}
 	return Directive{}, false
+}
+
+// ScrubForeignDirectives tẩy các chỉ thị bỏ qua ngoại lai (squawk-ignore, pgfence-ignore) trong token chú thích thật
+// bằng khoảng trắng đồng độ dài byte (giữ nguyên \n và \r) để bảo toàn 100% số dòng và cột.
+func ScrubForeignDirectives(sqlBytes []byte, tokens []CommentToken) []byte {
+	out := append([]byte(nil), sqlBytes...)
+	for _, tok := range tokens {
+		if !containsForeignDirective(tok.Text) || tok.Start < 0 || tok.End < tok.Start || tok.End > len(out) {
+			continue
+		}
+		for idx := tok.Start; idx < tok.End; idx++ {
+			if out[idx] != '\n' && out[idx] != '\r' {
+				out[idx] = ' '
+			}
+		}
+	}
+	return out
+}
+
+func containsForeignDirective(text string) bool {
+	lower := strings.ToLower(text)
+	return strings.Contains(lower, "squawk-ignore") || strings.Contains(lower, "pgfence-ignore")
 }

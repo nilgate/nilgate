@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os/exec"
-	"path/filepath"
 	"strings"
 )
 
@@ -70,25 +69,16 @@ func unresolvableBaseError() error {
 	return fmt.Errorf("%s: Trusted policy base git revision could not be verified (ensure full git history is fetched).", ErrPolicyBaseUnresolvable)
 }
 
-func sanitizeRepoRelativePath(rawPath string) (string, error) {
-	if rawPath == "" || strings.ContainsRune(rawPath, '\x00') {
-		return "", invalidConfigPathError()
+// ReadTreeBlob đọc nội dung tệp blob thường (100644/100755) tại relPath từ cây Git của commitSHA.
+func ReadTreeBlob(workDir, commitSHA, relPath string) ([]byte, bool, error) {
+	if !isValidHexSHA(commitSHA) {
+		return nil, false, unresolvableBaseError()
 	}
-	if filepath.IsAbs(rawPath) || strings.HasPrefix(rawPath, "/") || strings.HasPrefix(rawPath, "\\") {
-		return "", invalidConfigPathError()
+	cleanRel, err := sanitizeRepoRelativePath(relPath)
+	if err != nil {
+		return nil, false, err
 	}
-	if len(rawPath) >= 2 && rawPath[1] == ':' {
-		return "", invalidConfigPathError()
-	}
-	clean := filepath.ToSlash(filepath.Clean(rawPath))
-	if clean == "" || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") {
-		return "", invalidConfigPathError()
-	}
-	return clean, nil
-}
-
-func invalidConfigPathError() error {
-	return fmt.Errorf("%s: Configuration file does not match GatePolicy schema: path must be repository-relative.", ErrConfigSchemaInvalid)
+	return readRegularBlobFromGitTree(workDir, commitSHA, cleanRel, false)
 }
 
 // discoverConfigInGitTree dò và đọc tệp cấu hình blob thường trực tiếp trên cây Git của baseSHA.

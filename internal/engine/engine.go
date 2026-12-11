@@ -67,8 +67,9 @@ type Options struct {
 	DiffBaseRef      string // ghi đè config.DiffScope.BaseRef khi được truyền
 	DisableDiff      bool
 	Groups           []string
-	EvalTimeOverride string // ghi đè mốc thời gian đánh giá RFC3339 (bị cấm khi dùng TrustedBaseRef)
-	Lang             string // ngôn ngữ hiển thị ("en" | "vi"); rỗng sẽ dùng lang của cấu hình
+	EvalTimeOverride string          // ghi đè mốc thời gian đánh giá RFC3339 (bị cấm khi dùng TrustedBaseRef)
+	Lang             string          // ngôn ngữ hiển thị ("en" | "vi"); rỗng sẽ dùng lang của cấu hình
+	RegisteredRules  map[string]bool // danh mục mã quy tắc đã đăng ký để kiểm miễn trừ (nil nếu không giới hạn)
 }
 
 // Execute chạy các nhóm kiểm chứng được yêu cầu và sinh báo cáo EvidenceReport.v0 đã che lọc.
@@ -101,14 +102,17 @@ func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceRep
 
 	changedFiles, codes, incompleteReasons := resolveDiffScope(workDir, opts, loaded.Config, baseRef)
 	e.runGroups(ctx, groupRunContext{
-		workDir:      workDir,
-		groups:       opts.Groups,
-		cfg:          loaded.Config,
-		changedFiles: changedFiles,
-		red:          red,
-		now:          now,
-		lang:         effectiveLang,
-		supCache:     make(map[string][]suppression.Directive),
+		workDir:           workDir,
+		groups:            opts.Groups,
+		cfg:               loaded.Config,
+		baseCommitSHA:     loaded.BaseCommitSHA,
+		registeredRules:   opts.RegisteredRules,
+		changedFiles:      changedFiles,
+		red:               red,
+		now:               now,
+		lang:              effectiveLang,
+		supCache:          make(map[string]suppression.AnalyzeResult),
+		supInvalidEmitted: make(map[string]bool),
 	}, rep, &codes, &incompleteReasons)
 
 	finalizeReport(rep, red, codes, incompleteReasons)
@@ -116,17 +120,21 @@ func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceRep
 }
 
 type groupRunContext struct {
-	workDir      string
-	groups       []string
-	cfg          config.Config
-	changedFiles map[string]bool
-	red          *redact.Redactor
-	now          time.Time
-	lang         string
-	supCache     map[string][]suppression.Directive
+	workDir           string
+	groups            []string
+	cfg               config.Config
+	baseCommitSHA     string
+	registeredRules   map[string]bool
+	changedFiles      map[string]bool
+	red               *redact.Redactor
+	now               time.Time
+	lang              string
+	supCache          map[string]suppression.AnalyzeResult
+	supInvalidEmitted map[string]bool
 }
 
 func (e *Engine) runGroups(ctx context.Context, rctx groupRunContext, rep *report.EvidenceReport, codes *[]int, incompleteReasons *[]string) {
+	ranRegisteredPlugin := false
 	for _, groupName := range rctx.groups {
 		plugin, ok := e.plugins[groupName]
 		if !ok {
@@ -147,6 +155,7 @@ func (e *Engine) runGroups(ctx context.Context, rctx groupRunContext, rep *repor
 			*incompleteReasons = append(*incompleteReasons, fmt.Sprintf("%s error: %v", groupName, gr.Err))
 			continue
 		}
+		ranRegisteredPlugin = true
 		if gr.Incomplete {
 			*codes = append(*codes, exitcode.Incomplete)
 			reason := gr.IncompleteReason
@@ -156,6 +165,9 @@ func (e *Engine) runGroups(ctx context.Context, rctx groupRunContext, rep *repor
 			*incompleteReasons = append(*incompleteReasons, reason)
 		}
 		applyGroupFindings(groupName, gr.Findings, rctx, rep, codes)
+	}
+	if ranRegisteredPlugin {
+		scanInScopeSQLSuppressions(rctx, rep, codes)
 	}
 }
 

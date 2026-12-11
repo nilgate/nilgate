@@ -195,3 +195,24 @@ func Load(workDir, explicitPath, trustedBaseRef string) (*LoadedConfig, error) {
 		PolicySource: "working-tree",
 	}, nil
 }
+
+func sanitizeRepoRelativePath(rawPath string) (string, error) {
+	if rawPath == "" || strings.ContainsRune(rawPath, '\x00') {
+		return "", invalidConfigPathError()
+	}
+	if filepath.IsAbs(rawPath) || strings.HasPrefix(rawPath, "/") || strings.HasPrefix(rawPath, "\\") {
+		return "", invalidConfigPathError()
+	}
+	if len(rawPath) >= 2 && rawPath[1] == ':' {
+		return "", invalidConfigPathError()
+	}
+	clean := filepath.ToSlash(filepath.Clean(rawPath))
+	if clean == "" || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") {
+		return "", invalidConfigPathError()
+	}
+	return clean, nil
+}
+
+func invalidConfigPathError() error {
+	return fmt.Errorf("%s: Configuration file does not match GatePolicy schema: path must be repository-relative.", ErrConfigSchemaInvalid)
+}

@@ -4,8 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -81,9 +79,16 @@ func resolveDiffScope(workDir string, opts Options, cfg config.Config, baseRef s
 	return diffRes.Files, codes, incompleteReasons
 }
 
-// applyGroupFindings áp chế độ cưỡng chế, miễn trừ nội tuyến và che lọc D8 bắt buộc cho từng phát hiện.
+// applyGroupFindings áp chế độ cưỡng chế, xóa cờ miễn trừ từ plugin, kiểm miễn trừ hợp lệ và che lọc D8.
 func applyGroupFindings(groupName string, findings []report.Finding, rctx groupRunContext, rep *report.EvidenceReport, codes *[]int) {
 	for _, f := range findings {
+		// BR-006: Lõi tự quyết định miễn trừ, xóa sạch mọi cờ miễn trừ do plugin tự gắn.
+		f.Suppressed = false
+		f.SuppressionReason = ""
+
+		cleanRel, analysis := getFileSuppressionAnalysis(rctx, f.Location.File)
+		emitInvalidSuppressionsOnce(rctx, cleanRel, analysis.InvalidFindings, rep, codes)
+
 		mode := rctx.cfg.EffectiveMode(f.RuleID)
 		if mode == config.ModeOff {
 			continue
@@ -91,7 +96,7 @@ func applyGroupFindings(groupName string, findings []report.Finding, rctx groupR
 		f.Group = groupName
 		f.Mode = string(mode)
 
-		if dir, matched := suppression.Match(getFileSuppressions(rctx, f.Location.File), f.RuleID, f.Location.StartLine); matched {
+		if dir, matched := suppression.Match(analysis.Directives, f.RuleID, f.Location.StartLine); matched {
 			f.Suppressed = true
 			f.SuppressionReason = dir.Reason
 		}
@@ -107,27 +112,6 @@ func applyGroupFindings(groupName string, findings []report.Finding, rctx groupR
 			*codes = append(*codes, exitcode.Fail)
 		}
 	}
-}
-
-func getFileSuppressions(rctx groupRunContext, relFile string) []suppression.Directive {
-	if relFile == "" {
-		return nil
-	}
-	if dirs, ok := rctx.supCache[relFile]; ok {
-		return dirs
-	}
-	full := relFile
-	if !filepath.IsAbs(full) {
-		full = filepath.Join(rctx.workDir, relFile)
-	}
-	b, err := os.ReadFile(full)
-	if err != nil {
-		rctx.supCache[relFile] = nil
-		return nil
-	}
-	dirs := suppression.Parse(string(b), rctx.now)
-	rctx.supCache[relFile] = dirs
-	return dirs
 }
 
 // finalizeReport chạy tự kiểm canary D8, gộp mã thoát theo thứ tự ưu tiên 2 > 1 > 3 > 0 và chốt trạng thái.
