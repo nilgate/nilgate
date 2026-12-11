@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/nilgate/nilgate/internal/exitcode"
+	"github.com/nilgate/nilgate/internal/report"
 	"github.com/nilgate/nilgate/internal/version"
 )
 
@@ -34,12 +35,31 @@ func TestRunHelpAndVersion(t *testing.T) {
 	}
 }
 
-func TestRunPlannedSubcommandReturnsIncomplete(t *testing.T) {
+func TestRunConfigValidateDefault(t *testing.T) {
+	var out, errOut bytes.Buffer
+	code := run([]string{"config", "validate", "--json"}, &out, &errOut)
+	if code != exitcode.Pass {
+		t.Fatalf("config validate exit=%d, want 0 (stderr=%s)", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), `"policyDigest": "sha256:`) {
+		t.Fatalf("expected policyDigest in output: %s", out.String())
+	}
+}
+
+func TestRunPlannedSubcommandEmitsEvidenceReportIncomplete(t *testing.T) {
 	for _, cmd := range []string{"db", "web", "trust", "ops", "ai"} {
 		var out, errOut bytes.Buffer
-		code := run([]string{cmd}, &out, &errOut)
+		code := run([]string{cmd, "--format", "json"}, &out, &errOut)
 		if code != exitcode.Incomplete {
 			t.Errorf("command %q exit=%d, want %d (INCOMPLETE)", cmd, code, exitcode.Incomplete)
+		}
+		var rep report.EvidenceReport
+		if err := json.Unmarshal(out.Bytes(), &rep); err != nil {
+			t.Errorf("command %q did not emit valid EvidenceReport JSON: %v (out=%s)", cmd, err, out.String())
+			continue
+		}
+		if rep.Status != report.StatusIncomplete || !rep.Redaction.CanaryPassed {
+			t.Errorf("command %q unexpected report status=%s canary=%v", cmd, rep.Status, rep.Redaction.CanaryPassed)
 		}
 	}
 }
