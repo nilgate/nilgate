@@ -6,6 +6,8 @@
 .local-secrets/
 .env
 node_modules/
+.husky/_/
+.yarn/*
 action/dist/
 action/coverage/
 action/.yarn/*
