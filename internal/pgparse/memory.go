@@ -28,6 +28,7 @@ type wasmABI struct {
 	mem                             api.Memory
 	mod                             api.Module
 	tainted                         bool
+	slotHeld                        bool
 }
 
 type lazyFunc struct {

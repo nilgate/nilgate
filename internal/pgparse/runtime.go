@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"runtime"
 	"sync"
 	"sync/atomic"
 
@@ -32,9 +33,7 @@ var (
 	wasmCompiled wazero.CompiledModule
 	rootMod      api.Module
 
-	rootMu    sync.Mutex
-	abiPoolMu sync.Mutex
-	abiPool   []*wasmABI
+	rootMu sync.Mutex
 )
 
 // IsRuntimeInitialized báo runtime wazero đã được khởi tạo lười thành công hay chưa.
@@ -81,6 +80,8 @@ func createWASMRuntime(libBytes, memBytes []byte) (wazero.Runtime, wazero.Compil
 	if err != nil {
 		return nil, nil, nil, joinCloseError(ctx, rt, fmt.Errorf("biên dịch module libpg_query WASM thất bại: %w", err))
 	}
+	// Thu hồi ngay ~200+ MiB bộ nhớ trung gian của trình biên dịch wazero để hạ ngưỡng pacer GC dưới trần R-01 (350 MiB).
+	runtime.GC()
 	if _, err := rt.InstantiateWithConfig(ctx, memBytes, wazero.NewModuleConfig().WithName("env")); err != nil {
 		return nil, nil, nil, joinCloseError(ctx, rt, fmt.Errorf("khởi tạo bộ nhớ env WASM thất bại: %w", err))
 	}
@@ -96,22 +97,6 @@ func joinCloseError(ctx context.Context, rt wazero.Runtime, cause error) error {
 		return errors.Join(cause, closeErr)
 	}
 	return cause
-}
-
-func acquireABI() (*wasmABI, error) {
-	if err := initRuntime(); err != nil {
-		return nil, err
-	}
-	abiPoolMu.Lock()
-	if n := len(abiPool); n > 0 {
-		inst := abiPool[n-1]
-		abiPool[n-1] = nil
-		abiPool = abiPool[:n-1]
-		abiPoolMu.Unlock()
-		return inst, nil
-	}
-	abiPoolMu.Unlock()
-	return newWASMABI()
 }
 
 func newWASMABI() (*wasmABI, error) {
@@ -212,21 +197,4 @@ func buildWASMABI(mod api.Module) *wasmABI {
 		mem:                             mod.Memory(),
 		mod:                             mod,
 	}
-}
-
-// Close trả ABI khỏe mạnh về pool; nếu có panic/trap hoặc bị đánh dấu hỏng thì loại bỏ khỏi pool.
-// Không gọi mod.Close() vì env.memory được chia sẻ chung giữa các instance đang chạy song song.
-func (a *wasmABI) Close() {
-	if r := recover(); r != nil {
-		if a != nil {
-			a.tainted = true
-		}
-		panic(r)
-	}
-	if a == nil || a.tainted {
-		return
-	}
-	abiPoolMu.Lock()
-	abiPool = append(abiPool, a)
-	abiPoolMu.Unlock()
 }
