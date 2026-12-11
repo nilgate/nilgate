@@ -1,0 +1,61 @@
+# Mẫu triển khai oneshot cho dlatch trên môi trường SIT (toni-sit / control plane homelab-cluster).
+# Tham chiếu: 05-tech-spec-architecture.md §6.1–6.3, 10-setup-and-ops-guide.md §5.2, HL-42.
+# Luôn chạy kèm --project-directory . và cung cấp DLATCH_IMAGE_DIGEST (64 ký tự hex) từ ảnh đã build trên CI.
+# Tuyệt đối không chứa khóa build:, ports:, socket daemon Docker hay bí mật thật (mọi bí mật bơm qua SOPS/age).
+
+services:
+  dlatch-sit-catalog-job:
+    container_name: dlatch-${STACK:-sit}-catalog-job
+    image: ghcr.io/${DLATCH_IMAGE_OWNER:-trinhquocthinh}/nilgate@sha256:${DLATCH_IMAGE_DIGEST:?DLATCH_IMAGE_DIGEST is required}
+    restart: "no"
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DLATCH_CATALOG_RO_DSN: ${DLATCH_CATALOG_RO_DSN:-}
+      DLATCH_SIGNING_KEY_PATH: /run/secrets/dlatch/ed25519_sit.key
+    volumes:
+      - ${DLATCH_SECRETS_DIR:-/run/dlatch-secrets}:/run/secrets/dlatch:ro
+      - ${DLATCH_SNAPSHOT_DIR:-/var/lib/dlatch/snapshots}:/var/lib/dlatch/snapshots:rw
+    networks:
+      - db-sit
+
+  dlatch-sit-subset-job:
+    container_name: dlatch-${STACK:-sit}-subset-job
+    image: ghcr.io/${DLATCH_IMAGE_OWNER:-trinhquocthinh}/nilgate@sha256:${DLATCH_IMAGE_DIGEST:?DLATCH_IMAGE_DIGEST is required}
+    restart: "no"
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    cpus: 1.0
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DLATCH_SUBSET_RO_DSN: ${DLATCH_SUBSET_RO_DSN:-}
+      DLATCH_SUBSET_HMAC_KEY: ${DLATCH_SUBSET_HMAC_KEY:-}
+      DLATCH_S3_ENDPOINT: ${DLATCH_S3_ENDPOINT:-http://garage:3900}
+      S3_FORCE_PATH_STYLE: "true"
+    networks:
+      - db-sit
+      - storage
+
+networks:
+  db-sit:
+    external: true
+    name: ${DLATCH_DB_SIT_NETWORK:-db-sit}
+  storage:
+    external: true
+    name: ${DLATCH_STORAGE_NETWORK:-storage}
