@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { StepSummaryWriter } from '@src/features/pr-report/infrastructure/stepSummaryWriter.js';
-import { runAction } from '@src/features/pr-report/presentation/index.js';
+import { executeActionFromEnv, runAction } from '@src/features/pr-report/presentation/index.js';
 import { PUBLISH_CHANNELS } from '@src/shared/enums/publishChannel.js';
 
 describe('StepSummaryWriter và runAction', () => {
@@ -56,6 +56,42 @@ describe('StepSummaryWriter và runAction', () => {
         }),
       ).rejects.toThrow(/symlink/i);
       expect(await fs.readFile(victimFile, 'utf8')).toBe('ORIGINAL');
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('executeActionFromEnv: fallback GITHUB_STEP_SUMMARY và chặn thoát code-fence mã 2', () => {
+  it('không lỗi khi thiếu GITHUB_STEP_SUMMARY và vô hiệu hóa ``` trong stderr lỗi mã 2', async () => {
+    const tmpDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'nilgate-env-fb-')));
+    const fakeBin = path.join(tmpDir, 'fake-nilgate.mjs');
+    const outputFile = path.join(tmpDir, 'out.txt');
+    try {
+      await fs.writeFile(
+        fakeBin,
+        `#!${process.execPath}\nprocess.stderr.write('boom \`\`\`\\n<script>alert(1)</script>\\n');\nprocess.exit(2);\n`,
+        { mode: 0o755 },
+      );
+      const res = await executeActionFromEnv(
+        {
+          RUNNER_TEMP: tmpDir,
+          GITHUB_OUTPUT: outputFile,
+          INPUT_WORKING_DIRECTORY: tmpDir,
+          INPUT_BINARY_PATH: fakeBin,
+          INPUT_TARGET: 'db',
+        },
+        () => undefined,
+      );
+      expect(res.preservedExitCode).toBe(2);
+      const outText = await fs.readFile(outputFile, 'utf8');
+      const mdPath = outText
+        .split('\n')
+        .find((l) => l.startsWith('report-markdown-path='))
+        ?.slice('report-markdown-path='.length);
+      const mdBody = await fs.readFile(mdPath ?? '', 'utf8');
+      expect(mdBody).toContain("boom '''");
+      expect(mdBody).not.toContain('boom ```');
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
