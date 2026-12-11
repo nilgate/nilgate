@@ -50,12 +50,17 @@ func newEvidenceReport(now time.Time, loaded *config.LoadedConfig, baseRef strin
 	}
 }
 
-// appendTamperFinding bản địa hóa và đưa phát hiện giả mạo NG-CORE-POL-001 qua bộ che lọc trước khi gắn vào báo cáo.
-func appendTamperFinding(rep *report.EvidenceReport, finding *report.Finding, lang string, red *redact.Redactor) {
+// appendTamperFinding áp EffectiveMode + kẹp modeCeiling, bản địa hóa và đưa NG-CORE-POL-001 qua bộ che lọc.
+func appendTamperFinding(rep *report.EvidenceReport, finding *report.Finding, cfg config.Config, lang string, red *redact.Redactor) {
 	if finding == nil {
 		return
 	}
 	tf := *finding
+	mode := ClampRuleMode(tf.RuleID, cfg.EffectiveMode(tf.RuleID))
+	if mode == config.ModeOff {
+		return
+	}
+	tf.Mode = string(mode)
 	config.LocalizePolicyTamperFinding(&tf, lang)
 	redactFinding(&tf, red)
 	rep.Findings = append(rep.Findings, tf)
@@ -97,7 +102,7 @@ func applyGroupFindings(groupName string, findings []report.Finding, rctx groupR
 		cleanRel, analysis := getFileSuppressionAnalysis(rctx, f.Location.File)
 		emitInvalidSuppressionsOnce(rctx, cleanRel, analysis.InvalidFindings, rep, codes)
 
-		mode := rctx.cfg.EffectiveMode(f.RuleID)
+		mode := ClampRuleMode(f.RuleID, rctx.cfg.EffectiveMode(f.RuleID))
 		if mode == config.ModeOff {
 			continue
 		}
@@ -118,13 +123,25 @@ func applyGroupFindings(groupName string, findings []report.Finding, rctx groupR
 	}
 }
 
-// finalizeReport chạy tự kiểm canary D8, gộp mã thoát theo thứ tự ưu tiên 2 > 1 > 3 > 0 và chốt trạng thái.
-func finalizeReport(rep *report.EvidenceReport, red *redact.Redactor, codes []int, incompleteReasons []string) {
-	rep.Redaction = red.Summary()
-	if !rep.Redaction.CanaryPassed {
-		codes = append(codes, exitcode.ToolError)
-		incompleteReasons = append(incompleteReasons, "D8 redaction canary self-test failed (fail-closed)")
+// finalizeReport chạy chốt CanaryGate D8 (xóa trắng báo cáo nếu hỏng), gộp mã thoát 2 > 1 > 3 > 0 và chốt trạng thái.
+func finalizeReport(rep *report.EvidenceReport, red *redact.Redactor, codes []int, incompleteReasons []string, canaryCheck func(*redact.Redactor, *report.EvidenceReport) bool) error {
+	summary := red.Summary()
+	passed := summary.CanaryPassed
+	if passed && canaryCheck != nil {
+		passed = canaryCheck(red, rep)
 	}
+	summary.CanaryPassed = passed
+	rep.Redaction = summary
+
+	if !passed {
+		// BR-013 / S-003.3: fail-closed xóa trắng Findings & IncompleteReason, không cho xuất báo cáo chi tiết.
+		rep.Findings = []report.Finding{}
+		rep.IncompleteReason = ""
+		rep.Status = report.StatusIncomplete
+		rep.ExitCode = exitcode.ToolError
+		return ErrRedactionCanaryFailed
+	}
+
 	if len(incompleteReasons) > 0 {
 		rep.IncompleteReason = redact.EncodeJSONText(red.Text(strings.Join(incompleteReasons, "; ")))
 	}
@@ -137,6 +154,7 @@ func finalizeReport(rep *report.EvidenceReport, red *redact.Redactor, codes []in
 	default:
 		rep.Status = report.StatusIncomplete
 	}
+	return nil
 }
 
 func newRunID() string {

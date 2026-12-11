@@ -118,7 +118,7 @@ func emitInvalidSuppressionsOnce(rctx groupRunContext, cleanRel string, invalid 
 	}
 	rctx.supInvalidEmitted[cleanRel] = true
 	for _, inv := range invalid {
-		invMode := rctx.cfg.EffectiveMode(inv.RuleID)
+		invMode := ClampRuleMode(inv.RuleID, rctx.cfg.EffectiveMode(inv.RuleID))
 		if invMode == config.ModeOff {
 			continue
 		}

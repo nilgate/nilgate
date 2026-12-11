@@ -49,7 +49,7 @@ Exit codes (precedence 2 > 1 > 3 > 0):
   3  INCOMPLETE (verification could not finish safely; never reported as PASS)
 `
 
-func newKernel() *engine.Engine {
+var newKernel = func() *engine.Engine {
 	// Khởi tạo Lõi kiểm chứng chưa đăng ký plugin miền cụ thể.
 	return engine.New()
 }
@@ -185,7 +185,12 @@ func runGroup(groupName string, args []string, stdout, stderr io.Writer) int {
 	if renderLang == "" {
 		renderLang = "en"
 	}
-	return renderAndWriteReport(groupName, *format, renderLang, *targetKey, *outPath, rep, stdout, stderr)
+	cwd, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintf(stderr, "nilgate %s: %v\n", groupName, err)
+		return exitcode.ToolError
+	}
+	return renderAndWriteReport(cwd, groupName, *format, renderLang, *targetKey, *outPath, rep, stdout, stderr)
 }
 
 func validateGroupOverrideFlags(fs *flag.FlagSet, groupName, policyBase, evalTime, lang string, stderr io.Writer) (string, bool) {

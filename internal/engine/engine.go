@@ -42,16 +42,27 @@ type GroupPlugin interface {
 
 // Engine điều phối cấu hình, phạm vi diff, plugin kiểm chứng, miễn trừ nội tuyến, che lọc D8 và mã thoát D6.
 type Engine struct {
-	plugins map[string]GroupPlugin
-	nowFunc func() time.Time
+	plugins         map[string]GroupPlugin
+	nowFunc         func() time.Time
+	canaryCheckFunc func(*redact.Redactor, *report.EvidenceReport) bool
 }
 
-// New khởi tạo Gate Engine với danh sách plugin rỗng.
+// New khởi tạo Gate Engine với danh sách plugin rỗng và chốt CanaryGate mặc định.
 func New() *Engine {
 	return &Engine{
-		plugins: make(map[string]GroupPlugin),
-		nowFunc: func() time.Time { return time.Now().UTC() },
+		plugins:         make(map[string]GroupPlugin),
+		nowFunc:         func() time.Time { return time.Now().UTC() },
+		canaryCheckFunc: defaultCanaryCheck,
 	}
+}
+
+// SetCanaryCheck cho phép thay thế hàm kiểm tra CanaryGate (chủ yếu phục vụ kiểm thử fail-closed).
+func (e *Engine) SetCanaryCheck(fn func(*redact.Redactor, *report.EvidenceReport) bool) {
+	if fn == nil {
+		e.canaryCheckFunc = defaultCanaryCheck
+		return
+	}
+	e.canaryCheckFunc = fn
 }
 
 // Register đăng ký một plugin nhóm kiểm chứng vào Lõi.
@@ -98,7 +109,7 @@ func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceRep
 
 	rep := newEvidenceReport(now, loaded, baseRef, opts.Groups, effectiveLang)
 	red := redact.New()
-	appendTamperFinding(rep, loaded.TamperFinding, effectiveLang, red)
+	appendTamperFinding(rep, loaded.TamperFinding, loaded.Config, effectiveLang, red)
 
 	changedFiles, codes, incompleteReasons := resolveDiffScope(workDir, opts, loaded.Config, baseRef)
 	e.runGroups(ctx, groupRunContext{
@@ -115,7 +126,9 @@ func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceRep
 		supInvalidEmitted: make(map[string]bool),
 	}, rep, &codes, &incompleteReasons)
 
-	finalizeReport(rep, red, codes, incompleteReasons)
+	if err := finalizeReport(rep, red, codes, incompleteReasons, e.canaryCheckFunc); err != nil {
+		return rep, err
+	}
 	return rep, nil
 }
 

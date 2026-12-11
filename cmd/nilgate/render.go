@@ -4,15 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/nilgate/nilgate/internal/exitcode"
 	"github.com/nilgate/nilgate/internal/report"
 )
 
-// renderAndWriteReport kết xuất báo cáo theo định dạng đích và ghi ra tệp hoặc stdout.
-func renderAndWriteReport(groupName, format, lang, targetKey, outPath string, rep *report.EvidenceReport, stdout, stderr io.Writer) int {
+// renderAndWriteReport kết xuất báo cáo theo định dạng đích và ghi an toàn ra tệp hoặc stdout.
+func renderAndWriteReport(workDir, groupName, format, lang, targetKey, outPath string, rep *report.EvidenceReport, stdout, stderr io.Writer) int {
 	var rendered []byte
 	var err error
 	switch format {
@@ -40,9 +38,8 @@ func renderAndWriteReport(groupName, format, lang, targetKey, outPath string, re
 	}
 
 	if outPath != "" {
-		cleanOut := filepath.Clean(outPath)
-		if err := os.WriteFile(cleanOut, rendered, 0o600); err != nil {
-			fmt.Fprintf(stderr, "nilgate %s: write output %q: %v\n", groupName, cleanOut, err)
+		if err := writeReportSafely(workDir, outPath, rendered); err != nil {
+			fmt.Fprintf(stderr, "nilgate %s: %v\n", groupName, err)
 			return exitcode.ToolError
 		}
 	} else {
