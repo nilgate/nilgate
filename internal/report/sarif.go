@@ -76,16 +76,41 @@ type sarifSuppressed struct {
 	Justification string `json:"justification,omitempty"`
 }
 
-// RenderSARIF serializes EvidenceReport.v0 into SARIF 2.1.0 JSON per §7.2:
-//   - Exit 0 (PASS / advisory-only): executionSuccessful=true, advisory -> warning/note
+// RenderSARIF kết xuất EvidenceReport.v0 sang SARIF 2.1.0 JSON theo §7.2:
+//   - Exit 0 (PASS / chỉ advisory): executionSuccessful=true, advisory -> warning/note
 //   - Exit 1 (FAIL): executionSuccessful=true, blocking -> error
 //   - Exit 2 (ToolError): executionSuccessful=false + toolConfigurationNotifications
 //   - Exit 3 (INCOMPLETE): executionSuccessful=false + toolExecutionNotifications
 func RenderSARIF(rep *EvidenceReport) ([]byte, error) {
+	inv := buildSARIFInvocation(rep)
+	results := make([]sarifResult, 0, len(rep.Findings))
+	for _, f := range rep.Findings {
+		results = append(results, buildSARIFResult(f))
+	}
+	log := sarifLog{
+		Version: "2.1.0",
+		Schema:  "https://json.schemastore.org/sarif-2.1.0.json",
+		Runs: []sarifRun{{
+			Tool: sarifTool{
+				Driver: sarifDriver{
+					Name:           "nilgate",
+					Version:        rep.ToolVersion,
+					InformationURI: "https://nilgate.ap.vn",
+				},
+			},
+			Invocations: []sarifInvocation{inv},
+			Results:     results,
+		}},
+	}
+	return json.MarshalIndent(log, "", "  ")
+}
+
+func buildSARIFInvocation(rep *EvidenceReport) sarifInvocation {
 	inv := sarifInvocation{
 		ExecutionSuccessful: rep.ExitCode == exitcode.Pass || rep.ExitCode == exitcode.Fail,
 	}
-	if rep.ExitCode == exitcode.ToolError {
+	switch rep.ExitCode {
+	case exitcode.ToolError:
 		reason := rep.IncompleteReason
 		if reason == "" {
 			reason = "nilgate tool or configuration error"
@@ -93,7 +118,7 @@ func RenderSARIF(rep *EvidenceReport) ([]byte, error) {
 		inv.ToolConfigurationNotifications = []sarifNotification{
 			{Level: "error", Message: sarifMessage{Text: StripANSI(reason)}},
 		}
-	} else if rep.ExitCode == exitcode.Incomplete {
+	case exitcode.Incomplete:
 		reason := rep.IncompleteReason
 		if reason == "" {
 			reason = "verification could not complete safely"
@@ -102,59 +127,39 @@ func RenderSARIF(rep *EvidenceReport) ([]byte, error) {
 			{Level: "warning", Message: sarifMessage{Text: StripANSI(reason)}},
 		}
 	}
+	return inv
+}
 
-	results := make([]sarifResult, 0, len(rep.Findings))
-	for _, f := range rep.Findings {
-		level := "warning"
-		if f.Mode == "blocking" && !f.Suppressed {
-			level = "error"
-		} else if f.Severity == SeverityInfo {
-			level = "note"
-		}
-
-		res := sarifResult{
-			RuleID:  f.RuleID,
-			Level:   level,
-			Message: sarifMessage{Text: StripANSI(f.Message)},
-		}
-		if f.Location.File != "" {
-			pl := sarifPhysicalLocation{
-				ArtifactLocation: sarifArtifactLocation{URI: StripANSI(f.Location.File)},
-			}
-			if f.Location.StartLine > 0 {
-				pl.Region = &sarifRegion{
-					StartLine:   f.Location.StartLine,
-					EndLine:     f.Location.EndLine,
-					StartColumn: f.Location.Column,
-				}
-			}
-			res.Locations = []sarifLocation{{PhysicalLocation: pl}}
-		}
-		if f.Suppressed {
-			res.Suppressions = []sarifSuppressed{{
-				Kind:          "inSource",
-				Justification: StripANSI(f.SuppressionReason),
-			}}
-		}
-		results = append(results, res)
+func buildSARIFResult(f Finding) sarifResult {
+	level := "warning"
+	if f.Mode == "blocking" && !f.Suppressed {
+		level = "error"
+	} else if f.Severity == SeverityInfo {
+		level = "note"
 	}
-
-	log := sarifLog{
-		Version: "2.1.0",
-		Schema:  "https://json.schemastore.org/sarif-2.1.0.json",
-		Runs: []sarifRun{
-			{
-				Tool: sarifTool{
-					Driver: sarifDriver{
-						Name:           "nilgate",
-						Version:        rep.ToolVersion,
-						InformationURI: "https://nilgate.ap.vn",
-					},
-				},
-				Invocations: []sarifInvocation{inv},
-				Results:     results,
-			},
-		},
+	res := sarifResult{
+		RuleID:  f.RuleID,
+		Level:   level,
+		Message: sarifMessage{Text: StripANSI(f.Message)},
 	}
-	return json.MarshalIndent(log, "", "  ")
+	if f.Location.File != "" {
+		pl := sarifPhysicalLocation{
+			ArtifactLocation: sarifArtifactLocation{URI: StripANSI(f.Location.File)},
+		}
+		if f.Location.StartLine > 0 {
+			pl.Region = &sarifRegion{
+				StartLine:   f.Location.StartLine,
+				EndLine:     f.Location.EndLine,
+				StartColumn: f.Location.Column,
+			}
+		}
+		res.Locations = []sarifLocation{{PhysicalLocation: pl}}
+	}
+	if f.Suppressed {
+		res.Suppressions = []sarifSuppressed{{
+			Kind:          "inSource",
+			Justification: StripANSI(f.SuppressionReason),
+		}}
+	}
+	return res
 }
