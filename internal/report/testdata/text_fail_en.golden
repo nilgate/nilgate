@@ -1,0 +1,16 @@
+[FAIL] nilgate db · exit=1 · 1 blocking, 0 advisory, 1 pending suppression, 1 coverage gap
+policy: git:9f8e7d6c5b4a (sha256:4c91e0a8b21f)
+
+ERROR [BLOCKING] NG-DB-DRZ-003  drizzle/0041_users.sql:4:1
+  target: public.users (ALTER_TABLE)
+  why:    Column public.users.phone is NOT NULL in snapshot 0041 but nullable after applying SQL.
+  impact: Runtime schema mismatch against Drizzle TypeScript model.
+  fix:    Add ALTER TABLE "users" ALTER COLUMN "phone" SET NOT NULL; or regenerate snapshot.
+  note:   [PENDING] Inline nilgate-ignore is new in PR and requires trusted approval.
+  docs:   https://nilgate.ap.vn/docs/rules/ng-db-drz-003
+
+GAP   [OUT-OF-MODEL] NG-DB-DRZ-003  drizzle/0041_users.sql:12:1
+  note:   CREATE_TRIGGER: Excluded from finite DDL projection M (review manually).
+
+SUPP  [PENDING] NG-DB-DRZ-003  drizzle/0041_users.sql:3:1
+  note:   legacy nullable phone backfill

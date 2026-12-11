@@ -102,10 +102,10 @@ func TestRenderMarkdownAndTextDetailsForGapsAndSuppressions(t *testing.T) {
 
 		txtEN := RenderText(rep, "en")
 		txtVI := RenderText(rep, "vi")
-		if !strings.Contains(txtEN, "[COVERAGE_GAP:outOfModel]") || !strings.Contains(txtEN, "[SUPPRESSION:pending]") {
+		if !strings.Contains(txtEN, "GAP   [OUTOFMODEL]") || !strings.Contains(txtEN, "SUPP  [PENDING]") {
 			t.Fatalf("RenderText en thiếu tóm tắt gaps/suppressions: %s", txtEN)
 		}
-		if !strings.Contains(txtVI, "[GIỚI HẠN PHỦ:outOfModel]") || !strings.Contains(txtVI, "[MIỄN TRỪ:pending]") || strings.Contains(txtVI, "52;c;") {
+		if !strings.Contains(txtVI, "GAP   [OUTOFMODEL]") || !strings.Contains(txtVI, "SUPP  [PENDING]") || strings.Contains(txtVI, "52;c;") {
 			t.Fatalf("RenderText vi sai định dạng hoặc sót ANSI: %s", txtVI)
 		}
 	})

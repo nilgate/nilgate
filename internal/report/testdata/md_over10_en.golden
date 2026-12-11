@@ -1,0 +1,27 @@
+<!-- nilgate-report:id=7bdc25d1694ef984 -->
+### [FAIL] nilgate — Verification Report
+
+Policy: `git:9f8e7d6c5b4a` (`sha256:4c91e0a8b21f`) · Exit code: `1` · Summary: 12 blocking, 0 advisory
+
+| Status | Rule | Location | Summary & Safe Fix |
+|---|---|---|---|
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0001_m.sql:1` | **why:** Synthetic finding 01<br>**fix:** Fix synthetic finding 01 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0002_m.sql:2` | **why:** Synthetic finding 02<br>**fix:** Fix synthetic finding 02 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0003_m.sql:3` | **why:** Synthetic finding 03<br>**fix:** Fix synthetic finding 03 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0004_m.sql:4` | **why:** Synthetic finding 04<br>**fix:** Fix synthetic finding 04 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0005_m.sql:5` | **why:** Synthetic finding 05<br>**fix:** Fix synthetic finding 05 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0006_m.sql:6` | **why:** Synthetic finding 06<br>**fix:** Fix synthetic finding 06 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0007_m.sql:7` | **why:** Synthetic finding 07<br>**fix:** Fix synthetic finding 07 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0008_m.sql:8` | **why:** Synthetic finding 08<br>**fix:** Fix synthetic finding 08 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0009_m.sql:9` | **why:** Synthetic finding 09<br>**fix:** Fix synthetic finding 09 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0010_m.sql:10` | **why:** Synthetic finding 10<br>**fix:** Fix synthetic finding 10 |
+
+<details>
+<summary>Remaining findings (2)</summary>
+
+| Status | Rule | Location | Summary & Safe Fix |
+|---|---|---|---|
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0011_m.sql:11` | **why:** Synthetic finding 11<br>**fix:** Fix synthetic finding 11 |
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-001`](https://nilgate.ap.vn/docs/rules/ng-db-drz-001) | `drizzle/0012_m.sql:12` | **why:** Synthetic finding 12<br>**fix:** Fix synthetic finding 12 |
+
+</details>

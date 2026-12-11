@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/nilgate/nilgate/internal/exitcode"
 	"github.com/nilgate/nilgate/internal/report"
@@ -15,7 +16,8 @@ func renderAndWriteReport(workDir, groupName, format, lang, targetKey, outPath s
 	var err error
 	switch format {
 	case "text":
-		rendered = []byte(report.RenderText(rep, lang))
+		useColor := outPath == "" && report.ShouldUseColor(stdout, os.Getenv)
+		rendered = []byte(report.RenderTextWithOptions(rep, lang, report.TextOptions{Color: useColor}))
 	case "json":
 		rendered, err = json.MarshalIndent(rep, "", "  ")
 		if err != nil {

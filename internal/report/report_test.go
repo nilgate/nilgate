@@ -120,11 +120,11 @@ func TestRenderTextBilingual(t *testing.T) {
 		}
 		en := RenderText(rep, "en")
 		vi := RenderText(rep, "vi")
-		if !strings.Contains(en, "exit=3 policy=") || !strings.Contains(en, "fix: ") {
-			t.Fatalf("bản en không đúng định dạng: %s", en)
+		if !strings.Contains(en, "exit=3") || !strings.Contains(en, "policy: ") || !strings.Contains(en, "fix:    ") {
+			t.Fatalf("bản en không đúng định dạng rustc: %s", en)
 		}
-		if !strings.Contains(vi, "mã thoát=3 chính sách=") || !strings.Contains(vi, "chưa hoàn tất:") || !strings.Contains(vi, "gợi ý sửa:") {
-			t.Fatalf("bản vi chưa chuyển sang Tiếng Việt: %s", vi)
+		if !strings.Contains(vi, "mã thoát=3") || !strings.Contains(vi, "chính sách: ") || !strings.Contains(vi, "chưa hoàn tất:") || !strings.Contains(vi, "fix:    ") {
+			t.Fatalf("bản vi chưa chuyển sang Tiếng Việt chuẩn rustc: %s", vi)
 		}
 	})
 }

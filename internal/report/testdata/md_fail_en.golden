@@ -1,0 +1,26 @@
+<!-- nilgate-report:id=7bdc25d1694ef984 -->
+### [FAIL] nilgate — Verification Report
+
+Policy: `git:9f8e7d6c5b4a` (`sha256:4c91e0a8b21f`) · Exit code: `1` · Summary: 1 blocking, 0 advisory, 1 pending suppression, 1 coverage gap
+
+| Status | Rule | Location | Summary & Safe Fix |
+|---|---|---|---|
+| `ERROR` `BLOCKING` | [`NG-DB-DRZ-003`](https://nilgate.ap.vn/docs/rules/ng-db-drz-003) | `drizzle/0041_users.sql:4:1` | **target:** public.users \(ALTER_TABLE\)<br>**why:** Column public.users.phone is NOT NULL in snapshot 0041 but nullable after applying SQL.<br>**impact:** Runtime schema mismatch against Drizzle TypeScript model.<br>**fix:** Add ALTER TABLE "users" ALTER COLUMN "phone" SET NOT NULL; or regenerate snapshot.<br>**note:** \[PENDING\] Inline nilgate-ignore is new in PR and requires trusted approval. |
+
+<details>
+<summary>Coverage gaps (1)</summary>
+
+| Category | Rule | Location | Construct | Detail |
+|---|---|---|---|---|
+| `out-of-model` | `NG-DB-DRZ-003` | `drizzle/0041_users.sql:12:1` | CREATE_TRIGGER | Excluded from finite DDL projection M \(review manually\). |
+
+</details>
+
+<details>
+<summary>New PR suppressions (1)</summary>
+
+| Rule | Location | State | Reason | Approved By |
+|---|---|---|---|---|
+| `NG-DB-DRZ-003` | `drizzle/0041_users.sql:3:1` | `pending` | legacy nullable phone backfill | — |
+
+</details>
