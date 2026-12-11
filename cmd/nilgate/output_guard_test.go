@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -140,7 +141,7 @@ func TestOutputGuardParentSymlinkTrackedAndValidAtomicWrite(t *testing.T) {
 		if err != nil {
 			t.Fatalf("không tìm thấy tệp out/report.json: %v", err)
 		}
-		if info.Mode().Perm() != 0o600 {
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 			t.Fatalf("kỳ vọng quyền tệp 0600, nhận %o", info.Mode().Perm())
 		}
 	})

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -79,7 +80,7 @@ func TestBootstrapSquawkDownloadAndCacheHit(t *testing.T) {
 		if err != nil {
 			t.Fatalf("không tìm thấy binary đích %s: %v", binPath, err)
 		}
-		if info.Mode().Perm()&0o100 == 0 {
+		if runtime.GOOS != "windows" && info.Mode().Perm()&0o100 == 0 {
 			t.Fatalf("binary chưa có quyền thực thi: %o", info.Mode().Perm())
 		}
 		if hits.Load() != 1 {

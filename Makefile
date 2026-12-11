@@ -1,8 +1,16 @@
-SHELL := /bin/sh
-GOBIN := $(shell go env GOPATH)/bin
-export PATH := $(GOBIN):$(PATH)
-GOLANGCI_LINT := $(shell PATH="$(GOBIN):$$PATH" command -v golangci-lint || echo "$(GOBIN)/golangci-lint")
-GOVULNCHECK := $(shell PATH="$(GOBIN):$$PATH" command -v govulncheck || echo "$(GOBIN)/govulncheck")
+ifeq ($(OS),Windows_NT)
+  SHELL := bash.exe
+  GOBIN := $(shell cygpath -u '$(shell go env GOPATH)')/bin
+  GOLANGCI_LINT := $(shell command -v golangci-lint || echo "$(GOBIN)/golangci-lint.exe")
+  GOVULNCHECK := $(shell command -v govulncheck || echo "$(GOBIN)/govulncheck.exe")
+else
+  SHELL := /bin/sh
+  GOBIN := $(shell go env GOPATH)/bin
+  export PATH := $(GOBIN):$(PATH)
+  GOLANGCI_LINT := $(shell PATH="$(GOBIN):$$PATH" command -v golangci-lint || echo "$(GOBIN)/golangci-lint")
+  GOVULNCHECK := $(shell PATH="$(GOBIN):$$PATH" command -v govulncheck || echo "$(GOBIN)/govulncheck")
+endif
+
 GO_PKGS := ./cmd/... ./internal/... ./scripts/...
 
 .PHONY: bootstrap build build-all test-unit verify
@@ -26,7 +34,7 @@ build-all:
 
 # Chạy nhanh bộ kiểm thử đơn vị ngắn kèm -race
 test-unit:
-	CGO_ENABLED=0 go test -short -race $(GO_PKGS)
+	go test -short -race $(GO_PKGS)
 
 # Cổng kiểm chứng bắt buộc toàn kho (05-tech-spec §8)
 verify:
