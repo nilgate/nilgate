@@ -12,18 +12,22 @@ describe('StepSummaryWriter và runAction', () => {
     expect(() => new StepSummaryWriter('/tmp/bad\0summary.md')).toThrow();
   });
 
-  it('ghi báo cáo kèm dấu neo HTML xuống tệp summary thật qua runAction', async () => {
+  it('ghi báo cáo kèm dấu neo SHA-256 khớp Go CLI xuống tệp summary thật qua runAction', async () => {
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nilgate-summary-'));
     const summaryPath = path.join(tmpDir, 'summary.md');
     try {
       const result = await runAction({
-        group: 'db',
+        targetKey: 'db',
         markdownBody: '### Kết quả kiểm chứng\nPASS',
         summaryFilePath: summaryPath,
+        exitCode: 0,
       });
       const written = await fs.readFile(summaryPath, 'utf8');
       expect(result.channel).toBe(PUBLISH_CHANNELS.STEP_SUMMARY);
-      expect(written).toBe('<!-- nilgate-report:db -->\n### Kết quả kiểm chứng\nPASS\n');
+      expect(result.preservedExitCode).toBe(0);
+      expect(written).toBe(
+        '<!-- nilgate-report:id=7bdc25d1694ef984 -->\n### Kết quả kiểm chứng\nPASS\n',
+      );
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
@@ -42,11 +46,11 @@ describe('StepSummaryWriter và runAction', () => {
       await fs.symlink(realDir, parentLink);
 
       await expect(
-        runAction({ group: 'db', markdownBody: 'BAD', summaryFilePath: leafLink }),
+        runAction({ targetKey: 'db', markdownBody: 'BAD', summaryFilePath: leafLink }),
       ).rejects.toThrow(/symlink/i);
       await expect(
         runAction({
-          group: 'db',
+          targetKey: 'db',
           markdownBody: 'BAD',
           summaryFilePath: path.join(parentLink, 'out.md'),
         }),
