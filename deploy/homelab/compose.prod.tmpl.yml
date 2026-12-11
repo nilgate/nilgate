@@ -1,0 +1,36 @@
+# Mẫu triển khai oneshot cho dlatch trên môi trường Production (máy chủ toni).
+# Tham chiếu: 05-tech-spec-architecture.md §6.1–6.2, 10-setup-and-ops-guide.md §5.3–5.4, HL-42, HL-51 §5.
+# Trần bộ nhớ khớp cấu hình systemd unit trên toni: MemoryMax=256M (mem_limit: 256m, cpus: 0.5).
+# Chỉ chạy đúng 1 tác vụ đọc catalog cô lập mạng db-prod; không có dịch vụ phụ hay lưu trữ ngoài.
+# Luôn chạy kèm --project-directory . và cung cấp DLATCH_IMAGE_DIGEST (64 ký tự hex) từ bản đã kiểm duyệt trên SIT.
+# Tuyệt đối không chứa khóa build:, ports:, socket daemon hay bí mật hardcode (mọi bí mật bơm qua SOPS/age).
+
+services:
+  dlatch-prod-catalog-job:
+    container_name: dlatch-${STACK:-prod}-catalog-job
+    image: ghcr.io/${DLATCH_IMAGE_OWNER:-trinhquocthinh}/nilgate@sha256:${DLATCH_IMAGE_DIGEST:?DLATCH_IMAGE_DIGEST is required}
+    restart: "no"
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: 0.5
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DLATCH_CATALOG_RO_DSN: ${DLATCH_CATALOG_RO_DSN:-}
+      DLATCH_SIGNING_KEY_PATH: /run/secrets/dlatch/ed25519_prod.key
+    volumes:
+      - ${DLATCH_SECRETS_DIR:-/run/dlatch-secrets}:/run/secrets/dlatch:ro
+      - ${DLATCH_SNAPSHOT_DIR:-/var/lib/dlatch/snapshots}:/var/lib/dlatch/snapshots:rw
+    networks:
+      - db-prod
+
+networks:
+  db-prod:
+    external: true
+    name: ${DLATCH_DB_PROD_NETWORK:-db-prod}
