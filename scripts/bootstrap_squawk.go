@@ -49,6 +49,9 @@ type bootstrapOptions struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "keygen" {
+		os.Exit(runKeygenCLI(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
 }
 

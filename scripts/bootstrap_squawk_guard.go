@@ -78,6 +78,10 @@ func isLocalOrPrivateHost(host string) bool {
 }
 
 func ensureSafeDir(dir string) error {
+	return ensureSafeDirWithMode(dir, 0o750)
+}
+
+func ensureSafeDirWithMode(dir string, mode os.FileMode) error {
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
 		return err
@@ -86,7 +90,7 @@ func ensureSafeDir(dir string) error {
 	if err := inspectDirSegments(anchor, absDir, false); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(absDir, 0o750); err != nil { // #nosec G301 -- thư mục bộ đệm cục bộ đã kiểm chặn symlink mọi chặng
+	if err := os.MkdirAll(absDir, mode); err != nil { // #nosec G301 -- thư mục cục bộ đã kiểm chặn symlink mọi chặng
 		return err
 	}
 	return inspectDirSegments(anchor, absDir, true)

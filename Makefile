@@ -17,7 +17,7 @@ GO_PKGS := ./cmd/... ./internal/... ./scripts/...
 
 # Tải và xác minh SHA-256 nhị phân Squawk v2.75.0 vào bộ đệm cục bộ .bin/subtools/
 bootstrap:
-	go run ./scripts/bootstrap_squawk.go ./scripts/bootstrap_squawk_guard.go
+	go run ./scripts
 
 # Biên dịch tĩnh binary nilgate cho nền tảng hiện tại
 build:
