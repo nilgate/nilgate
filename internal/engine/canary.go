@@ -62,30 +62,7 @@ func defaultCanaryCheck(_ *redact.Redactor, _ *report.EvidenceReport) bool {
 	if !redact.VerifyCanary() {
 		return false
 	}
-	probeRed := redact.New()
-	probeFinding := report.Finding{
-		RuleID:            "NG-CORE-CANARY",
-		Group:             "core",
-		Severity:          report.SeverityInfo,
-		Mode:              string(config.ModeAdvisory),
-		Location:          report.Location{File: "synthetic/canary.sql", StartLine: 1},
-		Message:           "Canary 079099123456 SĐT 0\u0301912\u200b345\u200c678 canary.probe@corp.vn postgresql://probe_u:ProbePass99@db.probe/app \x1b]52;c;UHJvYmU=\u202e",
-		SafeFixHint:       "@admin [x](javascript:alert(1))",
-		SuppressionReason: "@sec-team [y](javascript:void(0))",
-	}
-	redactFinding(&probeFinding, probeRed)
-	probeRep := &report.EvidenceReport{
-		SchemaVersion:    report.SchemaVersion,
-		RunID:            "run_canary",
-		ToolVersion:      "canary",
-		PolicyDigest:     "sha256:canary",
-		PolicySource:     "default",
-		Status:           report.StatusPass,
-		ExitCode:         exitcode.Pass,
-		IncompleteReason: redact.EncodeJSONText(probeRed.Text("probe postgresql://probe_u:ProbePass99@db.probe/app")),
-		Findings:         []report.Finding{probeFinding},
-		Redaction:        redact.Summary{PolicyVersion: redact.PolicyVersion, CanaryPassed: true},
-	}
+	probeRep := buildCanaryProbeReport()
 
 	jsonBytes, err := json.Marshal(probeRep)
 	if err != nil {
@@ -108,4 +85,46 @@ func defaultCanaryCheck(_ *redact.Redactor, _ *report.EvidenceReport) bool {
 	}
 	lowerMD := strings.ToLower(md)
 	return !strings.Contains(lowerMD, "@admin") && !strings.Contains(lowerMD, "javascript:")
+}
+
+func buildCanaryProbeReport() *report.EvidenceReport {
+	probeRed := redact.New()
+	probeFinding := report.Finding{
+		RuleID:            "NG-CORE-CANARY",
+		Group:             "core",
+		Severity:          report.SeverityInfo,
+		Mode:              string(config.ModeAdvisory),
+		Location:          report.Location{File: "synthetic/canary.sql", StartLine: 1},
+		Message:           "Canary 079099123456 SĐT 0\u0301912\u200b345\u200c678 canary.probe@corp.vn postgresql://probe_u:ProbePass99@db.probe/app \x1b]52;c;UHJvYmU=\u202e",
+		SafeFixHint:       "@admin [x](javascript:alert(1))",
+		SuppressionReason: "@sec-team [y](javascript:void(0))",
+	}
+	redactFinding(&probeFinding, probeRed)
+	probeRep := &report.EvidenceReport{
+		SchemaVersion:    report.SchemaVersion,
+		RunID:            "run_canary",
+		ToolVersion:      "canary",
+		PolicyDigest:     "sha256:canary",
+		PolicySource:     "default",
+		Status:           report.StatusPass,
+		ExitCode:         exitcode.Pass,
+		IncompleteReason: redact.EncodeJSONText(probeRed.Text("probe postgresql://probe_u:ProbePass99@db.probe/app")),
+		Findings:         []report.Finding{probeFinding},
+		CoverageGaps:     make([]report.CoverageGap, 0, 1),
+		NewSuppressions: []report.NewSuppression{{
+			RuleID:   "NG-CORE-CANARY",
+			Location: report.Location{File: "synthetic/canary.sql", StartLine: 1},
+			Reason:   redact.EncodeJSONText(probeRed.Text("canary.probe@corp.vn @admin [x](javascript:alert(1))")),
+			State:    "pending",
+		}},
+		Redaction: redact.Summary{PolicyVersion: redact.PolicyVersion, CanaryPassed: true},
+	}
+	applyGroupCoverageGaps([]report.CoverageGap{{
+		Category:  "outOfModel",
+		RuleID:    "NG-CORE-CANARY",
+		Location:  report.Location{File: "synthetic/canary.sql", StartLine: 2},
+		Construct: "CREATE_TRIGGER",
+		Detail:    "gap 079099123456 \x1b]52;c;UHJvYmU=\u202e",
+	}}, probeRed, probeRep)
+	return probeRep
 }

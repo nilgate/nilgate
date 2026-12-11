@@ -9,6 +9,7 @@ import (
 
 	"github.com/nilgate/nilgate/internal/config"
 	"github.com/nilgate/nilgate/internal/exitcode"
+	"github.com/nilgate/nilgate/internal/redact"
 	"github.com/nilgate/nilgate/internal/report"
 	"github.com/nilgate/nilgate/internal/suppression"
 )
@@ -112,12 +113,13 @@ func getFileSuppressionAnalysis(rctx groupRunContext, rawFile string) (string, s
 	return cleanRel, res
 }
 
-func emitInvalidSuppressionsOnce(rctx groupRunContext, cleanRel string, invalid []report.Finding, rep *report.EvidenceReport, codes *[]int) {
+// emitFileSuppressionsOnce xuất NG-CORE-SUP-001 và NewSuppressions đúng 1 lần cho mỗi tệp (khử trùng theo cleanRel).
+func emitFileSuppressionsOnce(rctx groupRunContext, cleanRel string, analysis suppression.AnalyzeResult, rep *report.EvidenceReport, codes *[]int) {
 	if cleanRel == "" || rctx.supInvalidEmitted[cleanRel] {
 		return
 	}
 	rctx.supInvalidEmitted[cleanRel] = true
-	for _, inv := range invalid {
+	for _, inv := range analysis.InvalidFindings {
 		invMode := ClampRuleMode(inv.RuleID, rctx.cfg.EffectiveMode(inv.RuleID))
 		if invMode == config.ModeOff {
 			continue
@@ -129,14 +131,23 @@ func emitInvalidSuppressionsOnce(rctx groupRunContext, cleanRel string, invalid 
 			*codes = append(*codes, exitcode.Fail)
 		}
 	}
+	for _, ns := range analysis.NewSuppressions {
+		rep.NewSuppressions = append(rep.NewSuppressions, report.NewSuppression{
+			RuleID:     redact.EncodeJSONText(rctx.red.Text(ns.RuleID)),
+			Location:   report.Location{File: redact.EncodeJSONText(rctx.red.Text(ns.File)), StartLine: ns.Line},
+			Reason:     redact.EncodeJSONText(rctx.red.Text(ns.Reason)),
+			State:      string(ns.State),
+			ApprovedBy: "",
+		})
+	}
 }
 
-// scanInScopeSQLSuppressions quét các tệp .sql thuộc phạm vi để phát NG-CORE-SUP-001 ngay cả khi plugin trả 0 findings.
+// scanInScopeSQLSuppressions quét các tệp .sql thuộc phạm vi để phát NG-CORE-SUP-001 và NewSuppressions ngay cả khi plugin trả 0 findings.
 func scanInScopeSQLSuppressions(rctx groupRunContext, rep *report.EvidenceReport, codes *[]int) {
 	sqlFiles := collectInScopeSQLFiles(rctx.workDir, rctx.changedFiles)
 	for _, rel := range sqlFiles {
 		cleanRel, analysis := getFileSuppressionAnalysis(rctx, rel)
-		emitInvalidSuppressionsOnce(rctx, cleanRel, analysis.InvalidFindings, rep, codes)
+		emitFileSuppressionsOnce(rctx, cleanRel, analysis, rep, codes)
 	}
 }
 

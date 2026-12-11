@@ -34,19 +34,21 @@ func resolveEffectiveLang(cliLang, cfgLang string) (string, error) {
 // newEvidenceReport khởi tạo cấu trúc báo cáo EvidenceReport.v0 với siêu dữ liệu đầu phiên.
 func newEvidenceReport(now time.Time, loaded *config.LoadedConfig, baseRef string, groups []string, lang string) *report.EvidenceReport {
 	return &report.EvidenceReport{
-		SchemaVersion: report.SchemaVersion,
-		RunID:         newRunID(),
-		ToolVersion:   version.Version,
-		GeneratedAt:   now.Format(time.RFC3339),
-		PolicyDigest:  loaded.PolicyDigest,
-		PolicySource:  loaded.PolicySource,
-		SourceContext: report.DetectSourceContext(baseRef),
-		Status:        report.StatusPass,
-		ExitCode:      exitcode.Pass,
-		Groups:        append([]string(nil), groups...),
-		Findings:      make([]report.Finding, 0),
-		Attestation:   report.Attestation{State: "unsigned"},
-		EffectiveLang: lang,
+		SchemaVersion:   report.SchemaVersion,
+		RunID:           newRunID(),
+		ToolVersion:     version.Version,
+		GeneratedAt:     now.Format(time.RFC3339),
+		PolicyDigest:    loaded.PolicyDigest,
+		PolicySource:    loaded.PolicySource,
+		SourceContext:   report.DetectSourceContext(baseRef),
+		Status:          report.StatusPass,
+		ExitCode:        exitcode.Pass,
+		Groups:          append([]string(nil), groups...),
+		Findings:        make([]report.Finding, 0),
+		CoverageGaps:    make([]report.CoverageGap, 0),
+		NewSuppressions: make([]report.NewSuppression, 0),
+		Attestation:     report.Attestation{State: "unsigned"},
+		EffectiveLang:   lang,
 	}
 }
 
@@ -66,7 +68,7 @@ func appendTamperFinding(rep *report.EvidenceReport, finding *report.Finding, cf
 	rep.Findings = append(rep.Findings, tf)
 }
 
-// redactFinding đảm bảo mọi trường chuỗi của Finding đi qua bộ che lọc D8 và sạch ký tự điều khiển.
+// redactFinding đảm bảo mọi trường chuỗi của Finding (gồm cả TargetObject) đi qua bộ che lọc D8.
 func redactFinding(f *report.Finding, red *redact.Redactor) {
 	f.RuleID = redact.EncodeJSONText(red.Text(f.RuleID))
 	f.Message = redact.EncodeJSONText(red.Text(f.Message))
@@ -74,22 +76,41 @@ func redactFinding(f *report.Finding, red *redact.Redactor) {
 	f.ImpactEstimate = redact.EncodeJSONText(red.Text(f.ImpactEstimate))
 	f.SuppressionReason = redact.EncodeJSONText(red.Text(f.SuppressionReason))
 	f.Location.File = redact.EncodeJSONText(red.Text(f.Location.File))
+	if f.TargetObject != nil {
+		cp := *f.TargetObject
+		cp.Schema = redact.EncodeJSONText(red.Text(cp.Schema))
+		cp.Table = redact.EncodeJSONText(red.Text(cp.Table))
+		cp.Operation = redact.EncodeJSONText(red.Text(cp.Operation))
+		f.TargetObject = &cp
+	}
+}
+
+// applyGroupCoverageGaps che lọc toàn bộ giới hạn phủ của plugin trước khi gắn vào báo cáo.
+func applyGroupCoverageGaps(gaps []report.CoverageGap, red *redact.Redactor, rep *report.EvidenceReport) {
+	for _, g := range gaps {
+		g.Category = redact.EncodeJSONText(red.Text(g.Category))
+		g.RuleID = redact.EncodeJSONText(red.Text(g.RuleID))
+		g.Construct = redact.EncodeJSONText(red.Text(g.Construct))
+		g.Detail = redact.EncodeJSONText(red.Text(g.Detail))
+		g.Location.File = redact.EncodeJSONText(red.Text(g.Location.File))
+		rep.CoverageGaps = append(rep.CoverageGaps, g)
+	}
 }
 
 // resolveDiffScope phân giải danh sách tệp thay đổi theo PR; thất bại chuyển về INCOMPLETE (mã 3) theo D6.
-func resolveDiffScope(workDir string, opts Options, cfg config.Config, baseRef string) (map[string]bool, []int, []string) {
+func resolveDiffScope(workDir string, opts Options, cfg config.Config, baseRef string) (map[string]bool, []gitdiff.FileChange, []int, []string) {
 	codes := make([]int, 0, len(opts.Groups)+1)
 	incompleteReasons := make([]string, 0)
 	if opts.DisableDiff || !cfg.DiffScope.Enabled || baseRef == "" {
-		return nil, codes, incompleteReasons
+		return nil, nil, codes, incompleteReasons
 	}
 	diffRes, err := gitdiff.ChangedFiles(workDir, baseRef)
 	if err != nil {
 		codes = append(codes, exitcode.Incomplete)
 		incompleteReasons = append(incompleteReasons, fmt.Sprintf("diff-scope unavailable: %v", err))
-		return nil, codes, incompleteReasons
+		return nil, nil, codes, incompleteReasons
 	}
-	return diffRes.Files, codes, incompleteReasons
+	return diffRes.Files, diffRes.Changes, codes, incompleteReasons
 }
 
 // applyGroupFindings áp chế độ cưỡng chế, xóa cờ miễn trừ từ plugin, kiểm miễn trừ hợp lệ và che lọc D8.
@@ -97,10 +118,11 @@ func applyGroupFindings(groupName string, findings []report.Finding, rctx groupR
 	for _, f := range findings {
 		// BR-006: Lõi tự quyết định miễn trừ, xóa sạch mọi cờ miễn trừ do plugin tự gắn.
 		f.Suppressed = false
+		f.SuppressionState = ""
 		f.SuppressionReason = ""
 
 		cleanRel, analysis := getFileSuppressionAnalysis(rctx, f.Location.File)
-		emitInvalidSuppressionsOnce(rctx, cleanRel, analysis.InvalidFindings, rep, codes)
+		emitFileSuppressionsOnce(rctx, cleanRel, analysis, rep, codes)
 
 		mode := ClampRuleMode(f.RuleID, rctx.cfg.EffectiveMode(f.RuleID))
 		if mode == config.ModeOff {
@@ -111,7 +133,12 @@ func applyGroupFindings(groupName string, findings []report.Finding, rctx groupR
 
 		if dir, matched := suppression.Match(analysis.Directives, f.RuleID, f.Location.StartLine); matched {
 			f.Suppressed = true
+			f.SuppressionState = string(dir.State)
 			f.SuppressionReason = dir.Reason
+		} else if _, pending := suppression.MatchPending(analysis.Directives, f.RuleID, f.Location.StartLine); pending {
+			f.Suppressed = false
+			f.SuppressionState = string(suppression.StatePending)
+			f.SuppressionReason = ""
 		}
 
 		redactFinding(&f, rctx.red)
@@ -134,8 +161,10 @@ func finalizeReport(rep *report.EvidenceReport, red *redact.Redactor, codes []in
 	rep.Redaction = summary
 
 	if !passed {
-		// BR-013 / S-003.3: fail-closed xóa trắng Findings & IncompleteReason, không cho xuất báo cáo chi tiết.
-		rep.Findings = []report.Finding{}
+		// BR-013 / S-003.3: fail-closed xóa trắng Findings, CoverageGaps, NewSuppressions & IncompleteReason.
+		rep.Findings = make([]report.Finding, 0)
+		rep.CoverageGaps = make([]report.CoverageGap, 0)
+		rep.NewSuppressions = make([]report.NewSuppression, 0)
 		rep.IncompleteReason = ""
 		rep.Status = report.StatusIncomplete
 		rep.ExitCode = exitcode.ToolError

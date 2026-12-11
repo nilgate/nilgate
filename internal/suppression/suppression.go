@@ -54,6 +54,26 @@ func Match(directives []Directive, ruleID string, line int) (Directive, bool) {
 	return Directive{}, false
 }
 
+// MatchPending tìm chỉ thị hợp lệ đang ở trạng thái pending khớp (ruleID, line) để báo cáo SuppressionState
+// mà tuyệt đối không cho phép hạ phán quyết blocking.
+func MatchPending(directives []Directive, ruleID string, line int) (Directive, bool) {
+	if ruleID == "" || ruleID == "*" {
+		return Directive{}, false
+	}
+	for _, d := range directives {
+		if !d.Valid || d.State != StatePending || d.RuleID != ruleID {
+			continue
+		}
+		if line <= 0 && d.Line == 1 {
+			return d, true
+		}
+		if line > 0 && (d.TargetLine == line || d.Line == line) {
+			return d, true
+		}
+	}
+	return Directive{}, false
+}
+
 // ScrubForeignDirectives tẩy các chỉ thị bỏ qua ngoại lai (squawk-ignore, pgfence-ignore) trong token chú thích thật
 // bằng khoảng trắng đồng độ dài byte (giữ nguyên \n và \r) để bảo toàn 100% số dòng và cột.
 func ScrubForeignDirectives(sqlBytes []byte, tokens []CommentToken) []byte {

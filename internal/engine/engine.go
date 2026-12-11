@@ -9,6 +9,7 @@ import (
 
 	"github.com/nilgate/nilgate/internal/config"
 	"github.com/nilgate/nilgate/internal/exitcode"
+	"github.com/nilgate/nilgate/internal/gitdiff"
 	"github.com/nilgate/nilgate/internal/redact"
 	"github.com/nilgate/nilgate/internal/report"
 	"github.com/nilgate/nilgate/internal/suppression"
@@ -17,18 +18,20 @@ import (
 
 // RunRequest mang ngữ cảnh thực thi đã phân giải từ Lõi xuống từng GroupPlugin.
 type RunRequest struct {
-	WorkDir      string
-	Config       config.Config
-	ChangedFiles map[string]bool // nil khi tắt phạm vi diff
-	Redactor     *redact.Redactor
-	Now          time.Time
-	Lang         string
+	WorkDir        string
+	Config         config.Config
+	ChangedFiles   map[string]bool      // nil khi tắt phạm vi diff
+	ChangedDetails []gitdiff.FileChange // đầy đủ sự kiện A/C/M/R/D/T khi bật phạm vi diff
+	Redactor       *redact.Redactor
+	Now            time.Time
+	Lang           string
 }
 
 // GroupResult là kết quả trả về từ một nhóm kiểm chứng nội tiến trình (db, web, trust, ops, ai).
 type GroupResult struct {
 	Group            string
 	Findings         []report.Finding
+	CoverageGaps     []report.CoverageGap
 	Incomplete       bool
 	IncompleteReason string
 	Err              error
@@ -111,7 +114,7 @@ func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceRep
 	red := redact.New()
 	appendTamperFinding(rep, loaded.TamperFinding, loaded.Config, effectiveLang, red)
 
-	changedFiles, codes, incompleteReasons := resolveDiffScope(workDir, opts, loaded.Config, baseRef)
+	changedFiles, changedDetails, codes, incompleteReasons := resolveDiffScope(workDir, opts, loaded.Config, baseRef)
 	e.runGroups(ctx, groupRunContext{
 		workDir:           workDir,
 		groups:            opts.Groups,
@@ -119,6 +122,7 @@ func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceRep
 		baseCommitSHA:     loaded.BaseCommitSHA,
 		registeredRules:   opts.RegisteredRules,
 		changedFiles:      changedFiles,
+		changedDetails:    changedDetails,
 		red:               red,
 		now:               now,
 		lang:              effectiveLang,
@@ -139,6 +143,7 @@ type groupRunContext struct {
 	baseCommitSHA     string
 	registeredRules   map[string]bool
 	changedFiles      map[string]bool
+	changedDetails    []gitdiff.FileChange
 	red               *redact.Redactor
 	now               time.Time
 	lang              string
@@ -156,12 +161,13 @@ func (e *Engine) runGroups(ctx context.Context, rctx groupRunContext, rep *repor
 			continue
 		}
 		gr := plugin.Run(ctx, RunRequest{
-			WorkDir:      rctx.workDir,
-			Config:       rctx.cfg,
-			ChangedFiles: rctx.changedFiles,
-			Redactor:     rctx.red,
-			Now:          rctx.now,
-			Lang:         rctx.lang,
+			WorkDir:        rctx.workDir,
+			Config:         rctx.cfg,
+			ChangedFiles:   rctx.changedFiles,
+			ChangedDetails: rctx.changedDetails,
+			Redactor:       rctx.red,
+			Now:            rctx.now,
+			Lang:           rctx.lang,
 		})
 		if gr.Err != nil {
 			*codes = append(*codes, exitcode.ToolError)
@@ -178,6 +184,7 @@ func (e *Engine) runGroups(ctx context.Context, rctx groupRunContext, rep *repor
 			*incompleteReasons = append(*incompleteReasons, reason)
 		}
 		applyGroupFindings(groupName, gr.Findings, rctx, rep, codes)
+		applyGroupCoverageGaps(gr.CoverageGaps, rctx.red, rep)
 	}
 	if ranRegisteredPlugin {
 		scanInScopeSQLSuppressions(rctx, rep, codes)

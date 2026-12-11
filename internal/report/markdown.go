@@ -21,6 +21,7 @@ func RenderMarkdown(rep *EvidenceReport, lang, targetKey string) string {
 		} else {
 			b.WriteString("No findings reported.\n")
 		}
+		writeMarkdownDetails(&b, rep, vi)
 		return b.String()
 	}
 
@@ -33,6 +34,7 @@ func RenderMarkdown(rep *EvidenceReport, lang, targetKey string) string {
 	for _, f := range rep.Findings {
 		writeMarkdownFindingRow(&b, f)
 	}
+	writeMarkdownDetails(&b, rep, vi)
 	return b.String()
 }
 
@@ -55,10 +57,7 @@ func writeMarkdownHeader(b *strings.Builder, rep *EvidenceReport, vi bool) {
 }
 
 func writeMarkdownFindingRow(b *strings.Builder, f Finding) {
-	loc := EscapeMarkdown(f.Location.File)
-	if f.Location.StartLine > 0 {
-		loc = fmt.Sprintf("%s:%d", loc, f.Location.StartLine)
-	}
+	loc := formatMarkdownLocation(f.Location)
 	modeLabel := EscapeMarkdown(f.Mode)
 	if f.Suppressed {
 		modeLabel = fmt.Sprintf("suppressed (%s)", EscapeMarkdown(f.SuppressionReason))
@@ -68,7 +67,7 @@ func writeMarkdownFindingRow(b *strings.Builder, f Finding) {
 		hint = "—"
 	}
 	fmt.Fprintf(b, "| `%s` | %s | `%s` | %s | %s |\n",
-		EscapeMarkdown(f.RuleID),
+		escapeMarkdownCodeSpan(f.RuleID),
 		modeLabel,
 		loc,
 		EscapeMarkdown(f.Message),
@@ -114,5 +113,6 @@ func RenderText(rep *EvidenceReport, lang string) string {
 			}
 		}
 	}
+	writeTextDetails(&b, rep, vi)
 	return b.String()
 }

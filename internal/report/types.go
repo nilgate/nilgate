@@ -7,10 +7,10 @@ import (
 	"github.com/nilgate/nilgate/internal/redact"
 )
 
-// SchemaVersion is the EvidenceReport v0 contract version (frozen for v1 only after M3 per D18).
+// SchemaVersion là phiên bản hợp đồng EvidenceReport v0 (tương thích ngược cho Stage 1 -> Stage 4).
 const SchemaVersion = "0.1.0"
 
-// Status represents the 3 fail-safe verification outcomes (D6).
+// Status biểu diễn 3 kết luận cấp phiên an toàn (BR-001 / D6).
 type Status string
 
 const (
@@ -19,7 +19,7 @@ const (
 	StatusIncomplete Status = "INCOMPLETE"
 )
 
-// Severity describes finding impact independent of blocking/advisory mode.
+// Severity mô tả mức nghiêm trọng độc lập với chế độ blocking/advisory.
 type Severity string
 
 const (
@@ -28,7 +28,7 @@ const (
 	SeverityInfo    Severity = "info"
 )
 
-// SourceContext identifies where nilgate ran. Works locally without GitHub metadata.
+// SourceContext định danh ngữ cảnh thực thi (cục bộ hoặc CI).
 type SourceContext struct {
 	Type        string `json:"type"` // local | github | gitlab | runner
 	Repository  string `json:"repository,omitempty"`
@@ -39,7 +39,7 @@ type SourceContext struct {
 	PullRequest string `json:"pullRequest,omitempty"`
 }
 
-// Location pinpoints a finding inside a repository file.
+// Location xác định tọa độ tệp/dòng/cột của một phát hiện hoặc giới hạn phủ.
 type Location struct {
 	File      string `json:"file"`
 	StartLine int    `json:"startLine,omitempty"`
@@ -47,47 +47,76 @@ type Location struct {
 	Column    int    `json:"column,omitempty"`
 }
 
-// Finding represents a single rule result emitted by a plugin/group.
-type Finding struct {
-	RuleID            string   `json:"ruleId"`
-	Group             string   `json:"group"`
-	Severity          Severity `json:"severity"`
-	Mode              string   `json:"mode"` // advisory | blocking
-	Suppressed        bool     `json:"suppressed,omitempty"`
-	SuppressionReason string   `json:"suppressionReason,omitempty"`
-	Location          Location `json:"location"`
-	Message           string   `json:"message"`
-	ImpactEstimate    string   `json:"impactEstimate,omitempty"`
-	SafeFixHint       string   `json:"safeFixHint,omitempty"`
-	DocsURL           string   `json:"docsUrl,omitempty"`
+// TargetObject định danh đối tượng CSDL chịu tác động của một phát hiện (SDD §2.3).
+type TargetObject struct {
+	Schema    string `json:"schema,omitempty"`
+	Table     string `json:"table,omitempty"`
+	Operation string `json:"operation,omitempty"`
 }
 
-// Attestation records signature status of the report artifact.
+// Finding biểu diễn một phát hiện quy tắc đã qua che lọc và phân giải chế độ cưỡng chế.
+type Finding struct {
+	RuleID            string        `json:"ruleId"`
+	Group             string        `json:"group"`
+	Severity          Severity      `json:"severity"`
+	Mode              string        `json:"mode"` // advisory | blocking
+	Suppressed        bool          `json:"suppressed,omitempty"`
+	SuppressionState  string        `json:"suppressionState,omitempty"`
+	SuppressionReason string        `json:"suppressionReason,omitempty"`
+	Location          Location      `json:"location"`
+	TargetObject      *TargetObject `json:"targetObject,omitempty"`
+	Message           string        `json:"message"`
+	ImpactEstimate    string        `json:"impactEstimate,omitempty"`
+	SafeFixHint       string        `json:"safeFixHint,omitempty"`
+	DocsURL           string        `json:"docsUrl,omitempty"`
+}
+
+// CoverageGap ghi nhận câu lệnh hoặc đối tượng nằm ngoài miền mô hình hóa của một quy tắc (BR-001).
+type CoverageGap struct {
+	Category  string   `json:"category"`
+	RuleID    string   `json:"ruleId"`
+	Location  Location `json:"location"`
+	Construct string   `json:"construct,omitempty"`
+	Detail    string   `json:"detail"`
+}
+
+// NewSuppression ghi nhận miễn trừ mới hoặc bị sửa trong PR đang chờ duyệt/đã duyệt (BR-006).
+type NewSuppression struct {
+	RuleID     string   `json:"ruleId"`
+	Location   Location `json:"location"`
+	Reason     string   `json:"reason"`
+	State      string   `json:"state"`
+	ApprovedBy string   `json:"approvedBy"`
+}
+
+// Attestation ghi nhận trạng thái chữ ký của báo cáo bằng chứng.
 type Attestation struct {
 	State  string `json:"state"` // unsigned | signed
 	Bundle string `json:"bundle,omitempty"`
 }
 
-// EvidenceReport is the canonical EvidenceReport.v0 output contract (Architecture §7).
+// EvidenceReport là hợp đồng đầu ra chuẩn EvidenceReport.v0 (SDD §2.3).
 type EvidenceReport struct {
-	SchemaVersion    string         `json:"schemaVersion"`
-	RunID            string         `json:"runId"`
-	ToolVersion      string         `json:"toolVersion"`
-	GeneratedAt      string         `json:"generatedAt"`
-	PolicyDigest     string         `json:"policyDigest"`
-	PolicySource     string         `json:"policySource"`
-	SourceContext    SourceContext  `json:"sourceContext"`
-	Status           Status         `json:"status"`
-	ExitCode         int            `json:"exitCode"`
-	IncompleteReason string         `json:"incompleteReason,omitempty"`
-	Groups           []string       `json:"groups"`
-	Findings         []Finding      `json:"findings"`
-	Redaction        redact.Summary `json:"redaction"`
-	Attestation      Attestation    `json:"attestation"`
-	EffectiveLang    string         `json:"-"` // ngôn ngữ hiển thị nội bộ (không xuất vào JSON/SARIF)
+	SchemaVersion    string           `json:"schemaVersion"`
+	RunID            string           `json:"runId"`
+	ToolVersion      string           `json:"toolVersion"`
+	GeneratedAt      string           `json:"generatedAt"`
+	PolicyDigest     string           `json:"policyDigest"`
+	PolicySource     string           `json:"policySource"`
+	SourceContext    SourceContext    `json:"sourceContext"`
+	Status           Status           `json:"status"`
+	ExitCode         int              `json:"exitCode"`
+	IncompleteReason string           `json:"incompleteReason,omitempty"`
+	Groups           []string         `json:"groups"`
+	Findings         []Finding        `json:"findings"`
+	CoverageGaps     []CoverageGap    `json:"coverageGaps"`
+	NewSuppressions  []NewSuppression `json:"newSuppressions"`
+	Redaction        redact.Summary   `json:"redaction"`
+	Attestation      Attestation      `json:"attestation"`
+	EffectiveLang    string           `json:"-"` // ngôn ngữ hiển thị nội bộ (không xuất vào JSON/SARIF)
 }
 
-// DetectSourceContext populates SourceContext from standard CI env vars or defaults to local.
+// DetectSourceContext nhận diện ngữ cảnh CI chuẩn hoặc mặc định về local.
 func DetectSourceContext(baseRef string) SourceContext {
 	if os.Getenv("GITHUB_ACTIONS") == "true" {
 		pr := ""
