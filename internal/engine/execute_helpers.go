@@ -57,10 +57,18 @@ func appendTamperFinding(rep *report.EvidenceReport, finding *report.Finding, la
 	}
 	tf := *finding
 	config.LocalizePolicyTamperFinding(&tf, lang)
-	tf.Message = red.Text(tf.Message)
-	tf.SafeFixHint = red.Text(tf.SafeFixHint)
-	tf.Location.File = red.Text(tf.Location.File)
+	redactFinding(&tf, red)
 	rep.Findings = append(rep.Findings, tf)
+}
+
+// redactFinding đảm bảo mọi trường chuỗi của Finding đi qua bộ che lọc D8 và sạch ký tự điều khiển.
+func redactFinding(f *report.Finding, red *redact.Redactor) {
+	f.RuleID = redact.EncodeJSONText(red.Text(f.RuleID))
+	f.Message = redact.EncodeJSONText(red.Text(f.Message))
+	f.SafeFixHint = redact.EncodeJSONText(red.Text(f.SafeFixHint))
+	f.ImpactEstimate = redact.EncodeJSONText(red.Text(f.ImpactEstimate))
+	f.SuppressionReason = redact.EncodeJSONText(red.Text(f.SuppressionReason))
+	f.Location.File = redact.EncodeJSONText(red.Text(f.Location.File))
 }
 
 // resolveDiffScope phân giải danh sách tệp thay đổi theo PR; thất bại chuyển về INCOMPLETE (mã 3) theo D6.
@@ -101,11 +109,7 @@ func applyGroupFindings(groupName string, findings []report.Finding, rctx groupR
 			f.SuppressionReason = dir.Reason
 		}
 
-		f.Message = rctx.red.Text(f.Message)
-		f.SafeFixHint = rctx.red.Text(f.SafeFixHint)
-		f.ImpactEstimate = rctx.red.Text(f.ImpactEstimate)
-		f.SuppressionReason = rctx.red.Text(f.SuppressionReason)
-		f.Location.File = rctx.red.Text(f.Location.File)
+		redactFinding(&f, rctx.red)
 
 		rep.Findings = append(rep.Findings, f)
 		if !f.Suppressed && mode == config.ModeBlocking {
@@ -122,7 +126,7 @@ func finalizeReport(rep *report.EvidenceReport, red *redact.Redactor, codes []in
 		incompleteReasons = append(incompleteReasons, "D8 redaction canary self-test failed (fail-closed)")
 	}
 	if len(incompleteReasons) > 0 {
-		rep.IncompleteReason = red.Text(strings.Join(incompleteReasons, "; "))
+		rep.IncompleteReason = redact.EncodeJSONText(red.Text(strings.Join(incompleteReasons, "; ")))
 	}
 	rep.ExitCode = exitcode.Merge(codes...)
 	switch rep.ExitCode {

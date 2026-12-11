@@ -3,54 +3,22 @@ package report
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"regexp"
 	"strings"
+
+	"github.com/nilgate/nilgate/internal/redact"
 )
 
-// ANSI CSI / OSC / control sequence pattern (prevents terminal injection via malicious SQL identifiers/reasons).
-var reANSI = regexp.MustCompile(`\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])`)
-
-// StripANSI removes ANSI escape sequences and dangerous ASCII control characters
-// while keeping printable UTF-8, spaces, and tabs.
+// StripANSI ủy quyền cho redact.EncodeText để loại bỏ ANSI/OSC/C0/C1/BiDi trên kênh xuất text và SARIF.
 func StripANSI(s string) string {
-	cleaned := reANSI.ReplaceAllString(s, "")
-	var b strings.Builder
-	b.Grow(len(cleaned))
-	for _, r := range cleaned {
-		switch {
-		case r == '\n' || r == '\t':
-			b.WriteRune(r)
-		case r == '\r':
-			continue
-		case r < 0x20 || r == 0x7f:
-			continue
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
+	return redact.EncodeText(s)
 }
 
-// EscapeMarkdown escapes untrusted strings (SQL table/column identifiers, file paths,
-// inline suppression reasons) before rendering inside Markdown tables or PR comments
-// posted by github-actions[bot] (Gate M1 Output Encoder — §8 #14).
+// EscapeMarkdown ủy quyền cho redact.EncodeMarkdown để thoát HTML, @mention, liên kết và bảng Markdown.
 func EscapeMarkdown(s string) string {
-	s = StripANSI(s)
-	// Prevent HTML tag/comment injection and Markdown table/link/code-fence breakout.
-	replacer := strings.NewReplacer(
-		"&", "&amp;",
-		"<", "&lt;",
-		">", "&gt;",
-		"`", "\\`",
-		"[", "\\[",
-		"]", "\\]",
-		"|", "\\|",
-		"\n", " ",
-	)
-	return replacer.Replace(s)
+	return redact.EncodeMarkdown(s)
 }
 
-// TargetMarkerHash produces a short stable hex ID for monorepo PR comment markers:
+// TargetMarkerHash sinh mã băm hex ngắn ổn định cho đánh dấu bình luận PR monorepo:
 // <!-- nilgate-report:id=<hash> -->
 func TargetMarkerHash(target string) string {
 	if strings.TrimSpace(target) == "" {

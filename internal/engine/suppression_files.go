@@ -123,9 +123,7 @@ func emitInvalidSuppressionsOnce(rctx groupRunContext, cleanRel string, invalid 
 			continue
 		}
 		inv.Mode = string(invMode)
-		inv.Message = rctx.red.Text(inv.Message)
-		inv.SafeFixHint = rctx.red.Text(inv.SafeFixHint)
-		inv.Location.File = rctx.red.Text(inv.Location.File)
+		redactFinding(&inv, rctx.red)
 		rep.Findings = append(rep.Findings, inv)
 		if invMode == config.ModeBlocking {
 			*codes = append(*codes, exitcode.Fail)

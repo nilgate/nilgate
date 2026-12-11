@@ -2,8 +2,10 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nilgate/nilgate/internal/exitcode"
@@ -195,6 +197,38 @@ func TestEngineSymlinkCannotForgeHistoricalAndZeroFindingScan(t *testing.T) {
 		rep, err := eng.Execute(context.Background(), Options{WorkDir: dir, TrustedBaseRef: "main", DisableDiff: true, Groups: []string{"db"}})
 		if err != nil || rep.ExitCode != exitcode.Fail || len(rep.Findings) != 1 || rep.Findings[0].RuleID != "NG-CORE-SUP-001" {
 			t.Fatalf("kỳ vọng phát hiện NG-CORE-SUP-001 dù plugin trả 0 findings, nhận err=%v exit=%d findings=%+v", err, rep.ExitCode, rep.Findings)
+		}
+	})
+}
+
+func TestEngineJSONOutputStripsOSCAndBiDi(t *testing.T) {
+	t.Run("JSON đầu ra từ Engine cắt sạch OSC và BiDi trên Finding và IncompleteReason", func(t *testing.T) {
+		dir := setupEngineMockDir(t)
+		eng := New()
+		eng.Register(mockPlugin{
+			name: "db",
+			result: GroupResult{
+				Group:            "db",
+				Incomplete:       true,
+				IncompleteReason: "err \x1b]52;c;YWJj\u202e",
+				Findings: []report.Finding{{
+					RuleID:   "NG-MOCK-ADV",
+					Severity: report.SeverityWarning,
+					Location: report.Location{File: "0001_test.sql", StartLine: 1},
+					Message:  "tbl \x1b]52;c;cGF5\u202e ok",
+				}},
+			},
+		})
+		rep, err := eng.Execute(context.Background(), Options{WorkDir: dir, DisableDiff: true, Groups: []string{"db"}})
+		if err != nil {
+			t.Fatalf("Execute thất bại: %v", err)
+		}
+		rawJSON, err := json.Marshal(rep)
+		if err != nil {
+			t.Fatalf("json.Marshal thất bại: %v", err)
+		}
+		if strings.Contains(string(rawJSON), "52;c;") || strings.Contains(string(rawJSON), "\u202e") {
+			t.Fatalf("JSON đầu ra từ Engine còn sót OSC hoặc BiDi: %s", string(rawJSON))
 		}
 	})
 }
