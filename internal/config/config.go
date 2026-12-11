@@ -7,19 +7,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/nilgate/nilgate/internal/report"
 	"go.yaml.in/yaml/v3"
 )
 
-// SchemaVersion is the Config v0 contract identifier.
+// SchemaVersion là định danh hợp đồng cấu hình Config v0.
 const SchemaVersion = "0"
 
-// Mode controls how a finding affects the gate exit code (Advisory-First by default).
+// Mode điều khiển cách một phát hiện tác động tới mã thoát của cổng (mặc định Advisory-First).
 type Mode string
 
 const (
@@ -28,36 +29,38 @@ const (
 	ModeOff      Mode = "off"
 )
 
-// Config represents nilgate.yaml (Config.v0).
+// Config biểu diễn tệp cấu hình nilgate.yaml (Config.v0).
 type Config struct {
-	Version     string                 `yaml:"version" json:"version"`
-	Lang        string                 `yaml:"lang,omitempty" json:"lang,omitempty"`
-	DefaultMode Mode                   `yaml:"defaultMode,omitempty" json:"defaultMode,omitempty"`
-	DiffScope   DiffScopeConfig        `yaml:"diffScope,omitempty" json:"diffScope,omitempty"`
-	Rules       map[string]RulePolicy  `yaml:"rules,omitempty" json:"rules,omitempty"`
-	Groups      map[string]yaml.Node   `yaml:"groups,omitempty" json:"-"`
+	Version     string                `yaml:"version" json:"version"`
+	Lang        string                `yaml:"lang,omitempty" json:"lang,omitempty"`
+	DefaultMode Mode                  `yaml:"defaultMode,omitempty" json:"defaultMode,omitempty"`
+	DiffScope   DiffScopeConfig       `yaml:"diffScope,omitempty" json:"diffScope,omitempty"`
+	Rules       map[string]RulePolicy `yaml:"rules,omitempty" json:"rules,omitempty"`
+	Groups      map[string]yaml.Node  `yaml:"groups,omitempty" json:"-"`
 }
 
-// DiffScopeConfig configures default PR diff-scoped execution (--base).
+// DiffScopeConfig cấu hình phạm vi quét theo thay đổi PR mặc định (--base).
 type DiffScopeConfig struct {
 	Enabled bool   `yaml:"enabled" json:"enabled"`
 	BaseRef string `yaml:"baseRef,omitempty" json:"baseRef,omitempty"`
 }
 
-// RulePolicy configures a single rule's enforcement mode.
+// RulePolicy cấu hình chế độ cưỡng chế của từng mã quy tắc.
 type RulePolicy struct {
 	Mode Mode `yaml:"mode" json:"mode"`
 }
 
-// LoadedConfig bundles a validated Config with its trusted blocking policy digest.
+// LoadedConfig gói cấu hình hợp lệ kèm nguồn chính sách, SHA commit chuẩn và phát hiện giả mạo (nếu có).
 type LoadedConfig struct {
-	Config       Config
-	ConfigPath   string
-	PolicyDigest string // sha256:<hex> computed over canonical blocking policy
-	PolicySource string // "default" | "working-tree" | "git:<ref>"
+	Config        Config
+	ConfigPath    string
+	BaseCommitSHA string
+	PolicyDigest  string          // sha256:<hex> tính trên chính sách cưỡng chế chuẩn hóa
+	PolicySource  string          // "default" | "working-tree" | "git:<baseCommitSHA>"
+	TamperFinding *report.Finding // NG-CORE-POL-001 khi working tree lệch chính sách nhánh chuẩn
 }
 
-// Default returns the zero-config Advisory-First baseline.
+// Default trả về cấu hình nền Advisory-First không cần tệp cấu hình.
 func Default() Config {
 	return Config{
 		Version:     SchemaVersion,
@@ -68,7 +71,7 @@ func Default() Config {
 	}
 }
 
-// Parse validates and normalizes raw YAML/JSON bytes into a Config.v0 struct.
+// Parse kiểm tra và giải mã dữ liệu YAML/JSON thành cấu trúc Config.v0 với KnownFields(true).
 func Parse(raw []byte) (Config, error) {
 	cfg := Default()
 	if len(bytes.TrimSpace(raw)) == 0 {
@@ -79,13 +82,17 @@ func Parse(raw []byte) (Config, error) {
 	if err := dec.Decode(&cfg); err != nil {
 		return Config{}, fmt.Errorf("parse config: %w", err)
 	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		return Config{}, fmt.Errorf("%s: multi-document YAML configuration is not supported", ErrConfigSchemaInvalid)
+	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
 }
 
-// Validate enforces Config.v0 invariants.
+// Validate thực thi các bất biến hợp lệ của Config.v0.
 func (c *Config) Validate() error {
 	if c.Version == "" {
 		c.Version = SchemaVersion
@@ -119,7 +126,7 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// EffectiveMode returns the resolved mode for a rule ID (defaulting to Advisory).
+// EffectiveMode trả về chế độ cưỡng chế hiệu lực cho một mã quy tắc (mặc định Advisory).
 func (c Config) EffectiveMode(ruleID string) Mode {
 	if rp, ok := c.Rules[ruleID]; ok && rp.Mode != "" {
 		return rp.Mode
@@ -130,9 +137,7 @@ func (c Config) EffectiveMode(ruleID string) Mode {
 	return ModeAdvisory
 }
 
-// PolicyDigest computes a deterministic SHA-256 over the policy-relevant fields
-// (version, defaultMode, sorted rules) so EvidenceReport records an auditable
-// tamper-evident policy fingerprint (Gate M1).
+// PolicyDigest tính mã băm SHA-256 tất định trên các trường chính sách cưỡng chế.
 func (c Config) PolicyDigest() string {
 	type canonicalRule struct {
 		ID   string `json:"id"`
@@ -161,12 +166,12 @@ func (c Config) PolicyDigest() string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// DiscoverConfigPath resolves an explicit path or looks for nilgate.yaml / .nilgate.yaml.
+// DiscoverConfigPath phân giải đường dẫn chỉ định hoặc dò tệp cấu hình trong thư mục làm việc.
 func DiscoverConfigPath(workDir, explicitPath string) string {
 	if explicitPath != "" {
 		return explicitPath
 	}
-	for _, candidate := range []string{"nilgate.yaml", ".nilgate.yaml", "nilgate.yml", ".nilgate.yml"} {
+	for _, candidate := range defaultConfigCandidates {
 		full := filepath.Join(workDir, candidate)
 		if info, err := os.Stat(full); err == nil && !info.IsDir() {
 			return candidate
@@ -175,10 +180,11 @@ func DiscoverConfigPath(workDir, explicitPath string) string {
 	return ""
 }
 
-// Load reads working-tree config and, when trustedBaseRef is provided, overrides
-// the enforcement policy (DefaultMode + Rules) from that trusted git revision so
-// an untrusted PR cannot weaken blocking rules (Architecture §8 #14).
+// Load nạp cấu hình; khi có trustedBaseRef thì phân giải SHA và dò trực tiếp cây Git chuẩn trước working tree.
 func Load(workDir, explicitPath, trustedBaseRef string) (*LoadedConfig, error) {
+	if trustedBaseRef != "" {
+		return loadTrustedBase(workDir, explicitPath, trustedBaseRef)
+	}
 	relPath := DiscoverConfigPath(workDir, explicitPath)
 	if relPath == "" {
 		cfg := Default()
@@ -188,75 +194,22 @@ func Load(workDir, explicitPath, trustedBaseRef string) (*LoadedConfig, error) {
 			PolicySource: "default",
 		}, nil
 	}
-
 	fullPath := relPath
 	if !filepath.IsAbs(fullPath) {
 		fullPath = filepath.Join(workDir, relPath)
 	}
 	raw, err := os.ReadFile(fullPath)
 	if err != nil {
-		return nil, fmt.Errorf("read config %q: %w", relPath, err)
+		return nil, fmt.Errorf("%s: read config %q: %w", ErrConfigSchemaInvalid, relPath, err)
 	}
 	cfg, err := Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("invalid config %q: %w", relPath, err)
+		return nil, fmt.Errorf("%s: Configuration file does not match GatePolicy schema (%s)", ErrConfigSchemaInvalid, relPath)
 	}
-
-	loaded := &LoadedConfig{
+	return &LoadedConfig{
 		Config:       cfg,
 		ConfigPath:   relPath,
+		PolicyDigest: cfg.PolicyDigest(),
 		PolicySource: "working-tree",
-	}
-
-	if trustedBaseRef != "" {
-		baseRaw, found, err := readFileFromGitRef(workDir, trustedBaseRef, relPath)
-		if err != nil {
-			return nil, fmt.Errorf("load trusted base policy from %q: %w", trustedBaseRef, err)
-		}
-		if found {
-			baseCfg, err := Parse(baseRaw)
-			if err != nil {
-				return nil, fmt.Errorf("invalid trusted base config at %s:%s: %w", trustedBaseRef, relPath, err)
-			}
-			// Lock enforcement policy from trusted base revision while keeping
-			// non-security display preferences (e.g. lang) from working config.
-			loaded.Config.DefaultMode = baseCfg.DefaultMode
-			loaded.Config.Rules = baseCfg.Rules
-			loaded.PolicySource = "git:" + trustedBaseRef
-		} else {
-			// Config did not exist on base branch yet; treat base policy as default Advisory.
-			def := Default()
-			loaded.Config.DefaultMode = def.DefaultMode
-			loaded.Config.Rules = def.Rules
-			loaded.PolicySource = "git:" + trustedBaseRef + "(default)"
-		}
-	}
-
-	loaded.PolicyDigest = loaded.Config.PolicyDigest()
-	return loaded, nil
-}
-
-func readFileFromGitRef(workDir, ref, relPath string) ([]byte, bool, error) {
-	cleanRel := filepath.ToSlash(filepath.Clean(relPath))
-	if strings.HasPrefix(cleanRel, "/") || strings.HasPrefix(cleanRel, "../") {
-		return nil, false, fmt.Errorf("trusted base policy path must be repository-relative: %q", relPath)
-	}
-	// First verify the ref exists to distinguish missing file from invalid ref.
-	verify := exec.Command("git", "-C", workDir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
-	if err := verify.Run(); err != nil {
-		return nil, false, fmt.Errorf("git ref %q not found (check fetch-depth in CI)", ref)
-	}
-
-	cmd := exec.Command("git", "-C", workDir, "show", ref+":"+cleanRel)
-	var out, errBuf bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &errBuf
-	if err := cmd.Run(); err != nil {
-		stderr := errBuf.String()
-		if strings.Contains(stderr, "does not exist") || strings.Contains(stderr, "exists on disk, but not in") {
-			return nil, false, nil
-		}
-		return nil, false, fmt.Errorf("git show %s:%s failed: %s", ref, cleanRel, strings.TrimSpace(stderr))
-	}
-	return out.Bytes(), true, nil
+	}, nil
 }
