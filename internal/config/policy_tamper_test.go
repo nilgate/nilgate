@@ -27,7 +27,7 @@ func TestPRAddsConfigWhenBaseHasNoneAndHigherPriorityOverride(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Load thất bại: %v", err)
 		}
-		if loaded.Config.DefaultMode != ModeAdvisory || !loaded.Config.DiffScope.Enabled || len(loaded.Config.Groups) != 0 {
+		if loaded.Config.DefaultMode != ModeAdvisory || !loaded.Config.DiffScope.Enabled || !loaded.Config.Groups.DB.Squawk.Enabled {
 			t.Fatalf("cấu hình từ PR bị rò rỉ vào chính sách mặc định: %+v", loaded.Config)
 		}
 		if loaded.BaseCommitSHA != baseSHA || loaded.PolicySource != "git:"+baseSHA {

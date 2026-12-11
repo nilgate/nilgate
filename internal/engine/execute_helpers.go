@@ -18,8 +18,23 @@ import (
 	"github.com/nilgate/nilgate/internal/version"
 )
 
+// resolveEffectiveLang chọn ngôn ngữ hiển thị hiệu lực (ưu tiên cờ CLI nếu được truyền, sau đó đến cấu hình).
+func resolveEffectiveLang(cliLang, cfgLang string) (string, error) {
+	lang := strings.TrimSpace(cliLang)
+	if lang == "" {
+		lang = strings.TrimSpace(cfgLang)
+	}
+	if lang == "" {
+		lang = "en"
+	}
+	if lang != "en" && lang != "vi" {
+		return "", fmt.Errorf("%s: unsupported lang %q (supported: en, vi)", config.ErrConfigSchemaInvalid, lang)
+	}
+	return lang, nil
+}
+
 // newEvidenceReport khởi tạo cấu trúc báo cáo EvidenceReport.v0 với siêu dữ liệu đầu phiên.
-func newEvidenceReport(now time.Time, loaded *config.LoadedConfig, baseRef string, groups []string) *report.EvidenceReport {
+func newEvidenceReport(now time.Time, loaded *config.LoadedConfig, baseRef string, groups []string, lang string) *report.EvidenceReport {
 	return &report.EvidenceReport{
 		SchemaVersion: report.SchemaVersion,
 		RunID:         newRunID(),
@@ -33,15 +48,17 @@ func newEvidenceReport(now time.Time, loaded *config.LoadedConfig, baseRef strin
 		Groups:        append([]string(nil), groups...),
 		Findings:      make([]report.Finding, 0),
 		Attestation:   report.Attestation{State: "unsigned"},
+		EffectiveLang: lang,
 	}
 }
 
-// appendTamperFinding đưa phát hiện giả mạo chính sách NG-CORE-POL-001 qua bộ che lọc trước khi gắn vào báo cáo.
-func appendTamperFinding(rep *report.EvidenceReport, finding *report.Finding, red *redact.Redactor) {
+// appendTamperFinding bản địa hóa và đưa phát hiện giả mạo NG-CORE-POL-001 qua bộ che lọc trước khi gắn vào báo cáo.
+func appendTamperFinding(rep *report.EvidenceReport, finding *report.Finding, lang string, red *redact.Redactor) {
 	if finding == nil {
 		return
 	}
 	tf := *finding
+	config.LocalizePolicyTamperFinding(&tf, lang)
 	tf.Message = red.Text(tf.Message)
 	tf.SafeFixHint = red.Text(tf.SafeFixHint)
 	tf.Location.File = red.Text(tf.Location.File)

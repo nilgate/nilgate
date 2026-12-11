@@ -13,6 +13,8 @@ const (
 	ErrPolicyBaseUnresolvable = "ERR_POLICY_BASE_UNRESOLVABLE"
 	// ErrConfigSchemaInvalid là mã lỗi chuẩn khi tệp cấu hình hoặc đường dẫn không hợp lệ.
 	ErrConfigSchemaInvalid = "ERR_CONFIG_SCHEMA_INVALID"
+	// ErrCodeClockOverrideForbidden là mã lỗi chuẩn khi truyền cờ ghi đè đồng hồ kèm chính sách khóa từ nhánh chuẩn.
+	ErrCodeClockOverrideForbidden = "ERR_CLOCK_OVERRIDE_FORBIDDEN"
 	// RulePolicyTamper là mã quy tắc thông tin khi phát hiện PR sửa/xóa/thêm tệp cấu hình.
 	RulePolicyTamper = "NG-CORE-POL-001"
 	// PolicyTamperDocsURL là đường dẫn tài liệu chuẩn của quy tắc NG-CORE-POL-001.

@@ -2,15 +2,10 @@ package config
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/nilgate/nilgate/internal/report"
@@ -29,14 +24,15 @@ const (
 	ModeOff      Mode = "off"
 )
 
-// Config biểu diễn tệp cấu hình nilgate.yaml (Config.v0).
+// Config biểu diễn tệp cấu hình nilgate.yaml (GatePolicy / Config.v0).
 type Config struct {
 	Version     string                `yaml:"version" json:"version"`
 	Lang        string                `yaml:"lang,omitempty" json:"lang,omitempty"`
 	DefaultMode Mode                  `yaml:"defaultMode,omitempty" json:"defaultMode,omitempty"`
 	DiffScope   DiffScopeConfig       `yaml:"diffScope,omitempty" json:"diffScope,omitempty"`
+	Approvers   []string              `yaml:"approvers,omitempty" json:"approvers,omitempty"`
 	Rules       map[string]RulePolicy `yaml:"rules,omitempty" json:"rules,omitempty"`
-	Groups      map[string]yaml.Node  `yaml:"groups,omitempty" json:"-"`
+	Groups      GroupsConfig          `yaml:"groups,omitempty" json:"groups,omitempty"`
 }
 
 // DiffScopeConfig cấu hình phạm vi quét theo thay đổi PR mặc định (--base).
@@ -67,7 +63,9 @@ func Default() Config {
 		Lang:        "en",
 		DefaultMode: ModeAdvisory,
 		DiffScope:   DiffScopeConfig{Enabled: true},
+		Approvers:   []string{},
 		Rules:       map[string]RulePolicy{},
+		Groups:      GroupsConfig{DB: DefaultDBPolicy()},
 	}
 }
 
@@ -80,7 +78,7 @@ func Parse(raw []byte) (Config, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	if err := dec.Decode(&cfg); err != nil {
-		return Config{}, fmt.Errorf("parse config: %w", err)
+		return Config{}, fmt.Errorf("%s: Configuration file does not match GatePolicy schema", ErrConfigSchemaInvalid)
 	}
 	var extra any
 	if err := dec.Decode(&extra); err != io.EOF {
@@ -92,35 +90,48 @@ func Parse(raw []byte) (Config, error) {
 	return cfg, nil
 }
 
-// Validate thực thi các bất biến hợp lệ của Config.v0.
+// Validate thực thi các bất biến hợp lệ của GatePolicy (Config.v0).
 func (c *Config) Validate() error {
 	if c.Version == "" {
 		c.Version = SchemaVersion
 	}
 	if c.Version != SchemaVersion {
-		return fmt.Errorf("unsupported config version %q (expected %q)", c.Version, SchemaVersion)
+		return fmt.Errorf("%s: unsupported config version %q (expected %q)", ErrConfigSchemaInvalid, c.Version, SchemaVersion)
 	}
 	if c.Lang == "" {
 		c.Lang = "en"
 	}
 	if c.Lang != "en" && c.Lang != "vi" {
-		return fmt.Errorf("unsupported lang %q (supported: en, vi)", c.Lang)
+		return fmt.Errorf("%s: unsupported lang %q (supported: en, vi)", ErrConfigSchemaInvalid, c.Lang)
 	}
 	if c.DefaultMode == "" {
 		c.DefaultMode = ModeAdvisory
 	}
 	if c.DefaultMode != ModeAdvisory && c.DefaultMode != ModeBlocking {
-		return fmt.Errorf("unsupported defaultMode %q (supported: advisory, blocking)", c.DefaultMode)
+		return fmt.Errorf("%s: unsupported defaultMode %q (supported: advisory, blocking)", ErrConfigSchemaInvalid, c.DefaultMode)
 	}
+	if c.Approvers == nil {
+		c.Approvers = []string{}
+	}
+	if err := validateNonEmptyItems("approvers", c.Approvers); err != nil {
+		return err
+	}
+	if err := c.validateRules(); err != nil {
+		return err
+	}
+	return c.Groups.Validate()
+}
+
+func (c *Config) validateRules() error {
 	if c.Rules == nil {
 		c.Rules = map[string]RulePolicy{}
 	}
 	for id, rp := range c.Rules {
 		if strings.TrimSpace(id) == "" {
-			return errors.New("rule id in config.rules cannot be empty")
+			return fmt.Errorf("%s: rule id in config.rules cannot be empty", ErrConfigSchemaInvalid)
 		}
 		if rp.Mode != ModeAdvisory && rp.Mode != ModeBlocking && rp.Mode != ModeOff {
-			return fmt.Errorf("rule %q has unsupported mode %q (supported: advisory, blocking, off)", id, rp.Mode)
+			return fmt.Errorf("%s: rule %q has unsupported mode %q", ErrConfigSchemaInvalid, id, rp.Mode)
 		}
 	}
 	return nil
@@ -135,35 +146,6 @@ func (c Config) EffectiveMode(ruleID string) Mode {
 		return c.DefaultMode
 	}
 	return ModeAdvisory
-}
-
-// PolicyDigest tính mã băm SHA-256 tất định trên các trường chính sách cưỡng chế.
-func (c Config) PolicyDigest() string {
-	type canonicalRule struct {
-		ID   string `json:"id"`
-		Mode Mode   `json:"mode"`
-	}
-	keys := make([]string, 0, len(c.Rules))
-	for k := range c.Rules {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	rules := make([]canonicalRule, 0, len(keys))
-	for _, k := range keys {
-		rules = append(rules, canonicalRule{ID: k, Mode: c.Rules[k].Mode})
-	}
-	payload := struct {
-		Version     string          `json:"version"`
-		DefaultMode Mode            `json:"defaultMode"`
-		Rules       []canonicalRule `json:"rules"`
-	}{
-		Version:     c.Version,
-		DefaultMode: c.DefaultMode,
-		Rules:       rules,
-	}
-	b, _ := json.Marshal(payload)
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // DiscoverConfigPath phân giải đường dẫn chỉ định hoặc dò tệp cấu hình trong thư mục làm việc.

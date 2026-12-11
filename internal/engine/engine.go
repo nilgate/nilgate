@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/nilgate/nilgate/internal/config"
@@ -21,6 +22,7 @@ type RunRequest struct {
 	ChangedFiles map[string]bool // nil khi tắt phạm vi diff
 	Redactor     *redact.Redactor
 	Now          time.Time
+	Lang         string
 }
 
 // GroupResult là kết quả trả về từ một nhóm kiểm chứng nội tiến trình (db, web, trust, ops, ai).
@@ -59,22 +61,31 @@ func (e *Engine) Register(p GroupPlugin) {
 
 // Options cấu hình tham số cho một phiên thực thi của Lõi.
 type Options struct {
-	WorkDir        string
-	ConfigPath     string
-	TrustedBaseRef string // khi có mặt, khóa chính sách cưỡng chế từ tham chiếu Git chuẩn (chống giả mạo PR)
-	DiffBaseRef    string // ghi đè config.DiffScope.BaseRef khi được truyền
-	DisableDiff    bool
-	Groups         []string
+	WorkDir          string
+	ConfigPath       string
+	TrustedBaseRef   string // khi có mặt, khóa chính sách cưỡng chế từ tham chiếu Git chuẩn (chống giả mạo PR)
+	DiffBaseRef      string // ghi đè config.DiffScope.BaseRef khi được truyền
+	DisableDiff      bool
+	Groups           []string
+	EvalTimeOverride string // ghi đè mốc thời gian đánh giá RFC3339 (bị cấm khi dùng TrustedBaseRef)
+	Lang             string // ngôn ngữ hiển thị ("en" | "vi"); rỗng sẽ dùng lang của cấu hình
 }
 
 // Execute chạy các nhóm kiểm chứng được yêu cầu và sinh báo cáo EvidenceReport.v0 đã che lọc.
 func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceReport, error) {
-	now := e.nowFunc()
+	now, err := e.resolveEvaluationTime(opts.TrustedBaseRef, opts.EvalTimeOverride)
+	if err != nil {
+		return nil, err
+	}
 	workDir, err := resolveWorkDir(opts.WorkDir)
 	if err != nil {
 		return nil, err
 	}
 	loaded, err := config.Load(workDir, opts.ConfigPath, opts.TrustedBaseRef)
+	if err != nil {
+		return nil, err
+	}
+	effectiveLang, err := resolveEffectiveLang(opts.Lang, loaded.Config.Lang)
 	if err != nil {
 		return nil, err
 	}
@@ -84,9 +95,9 @@ func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceRep
 		baseRef = loaded.Config.DiffScope.BaseRef
 	}
 
-	rep := newEvidenceReport(now, loaded, baseRef, opts.Groups)
+	rep := newEvidenceReport(now, loaded, baseRef, opts.Groups, effectiveLang)
 	red := redact.New()
-	appendTamperFinding(rep, loaded.TamperFinding, red)
+	appendTamperFinding(rep, loaded.TamperFinding, effectiveLang, red)
 
 	changedFiles, codes, incompleteReasons := resolveDiffScope(workDir, opts, loaded.Config, baseRef)
 	e.runGroups(ctx, groupRunContext{
@@ -96,6 +107,7 @@ func (e *Engine) Execute(ctx context.Context, opts Options) (*report.EvidenceRep
 		changedFiles: changedFiles,
 		red:          red,
 		now:          now,
+		lang:         effectiveLang,
 		supCache:     make(map[string][]suppression.Directive),
 	}, rep, &codes, &incompleteReasons)
 
@@ -110,6 +122,7 @@ type groupRunContext struct {
 	changedFiles map[string]bool
 	red          *redact.Redactor
 	now          time.Time
+	lang         string
 	supCache     map[string][]suppression.Directive
 }
 
@@ -127,6 +140,7 @@ func (e *Engine) runGroups(ctx context.Context, rctx groupRunContext, rep *repor
 			ChangedFiles: rctx.changedFiles,
 			Redactor:     rctx.red,
 			Now:          rctx.now,
+			Lang:         rctx.lang,
 		})
 		if gr.Err != nil {
 			*codes = append(*codes, exitcode.ToolError)
@@ -143,6 +157,20 @@ func (e *Engine) runGroups(ctx context.Context, rctx groupRunContext, rep *repor
 		}
 		applyGroupFindings(groupName, gr.Findings, rctx, rep, codes)
 	}
+}
+
+func (e *Engine) resolveEvaluationTime(trustedBaseRef, override string) (time.Time, error) {
+	if override == "" {
+		return e.nowFunc(), nil
+	}
+	if trustedBaseRef != "" {
+		return time.Time{}, fmt.Errorf("%s: Evaluation clock override is forbidden when running with a locked policy base.", config.ErrCodeClockOverrideForbidden)
+	}
+	parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(override))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%s: invalid evaluation time override (expected RFC3339)", config.ErrConfigSchemaInvalid)
+	}
+	return parsed.UTC(), nil
 }
 
 func resolveWorkDir(workDir string) (string, error) {

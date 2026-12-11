@@ -10,12 +10,6 @@ import (
 	"github.com/nilgate/nilgate/internal/report"
 )
 
-type testDBGroupConfig struct {
-	Squawk struct {
-		Enabled bool `yaml:"enabled"`
-	} `yaml:"squawk"`
-}
-
 const tc001BaseYAML = `version: "0"
 lang: en
 defaultMode: advisory
@@ -61,17 +55,9 @@ func setupMainPolicyRepo(t *testing.T, baseYAML string) (string, string, string)
 	return dir, baseSHA, baseCfg.PolicyDigest()
 }
 
-func decodeTestDBGroup(t *testing.T, cfg Config) testDBGroupConfig {
+func decodeTestDBGroup(t *testing.T, cfg Config) DBPolicy {
 	t.Helper()
-	node, ok := cfg.Groups["db"]
-	if !ok {
-		t.Fatalf("thiếu nhóm groups.db trong cấu hình đã nạp")
-	}
-	var dbCfg testDBGroupConfig
-	if err := node.Decode(&dbCfg); err != nil {
-		t.Fatalf("giải mã groups.db thất bại: %v", err)
-	}
-	return dbCfg
+	return cfg.Groups.DB
 }
 
 func assertTamperFinding(t *testing.T, f *report.Finding, wantFile string) {

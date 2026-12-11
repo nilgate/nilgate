@@ -84,6 +84,7 @@ type EvidenceReport struct {
 	Findings         []Finding      `json:"findings"`
 	Redaction        redact.Summary `json:"redaction"`
 	Attestation      Attestation    `json:"attestation"`
+	EffectiveLang    string         `json:"-"` // ngôn ngữ hiển thị nội bộ (không xuất vào JSON/SARIF)
 }
 
 // DetectSourceContext populates SourceContext from standard CI env vars or defaults to local.

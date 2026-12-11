@@ -98,3 +98,32 @@ func TestRenderMarkdownMarkerAndBilingual(t *testing.T) {
 		t.Fatalf("expected Vietnamese heading in --lang vi: %s", vi)
 	}
 }
+
+func TestRenderTextBilingual(t *testing.T) {
+	t.Run("RenderText phân tách bản dịch en và vi rõ ràng", func(t *testing.T) {
+		rep := &EvidenceReport{
+			Status:           StatusIncomplete,
+			ExitCode:         exitcode.Incomplete,
+			PolicyDigest:     "sha256:abc",
+			PolicySource:     "git:deadbeef",
+			IncompleteReason: "missing plugin",
+			Findings: []Finding{
+				{
+					RuleID:      "NG-CORE-POL-001",
+					Mode:        "advisory",
+					Location:    Location{File: "nilgate.yaml"},
+					Message:     "chi tiết",
+					SafeFixHint: "hoàn tác",
+				},
+			},
+		}
+		en := RenderText(rep, "en")
+		vi := RenderText(rep, "vi")
+		if !strings.Contains(en, "exit=3 policy=") || !strings.Contains(en, "fix: ") {
+			t.Fatalf("bản en không đúng định dạng: %s", en)
+		}
+		if !strings.Contains(vi, "mã thoát=3 chính sách=") || !strings.Contains(vi, "chưa hoàn tất:") || !strings.Contains(vi, "gợi ý sửa:") {
+			t.Fatalf("bản vi chưa chuyển sang Tiếng Việt: %s", vi)
+		}
+	})
+}

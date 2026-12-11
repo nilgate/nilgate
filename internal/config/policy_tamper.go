@@ -2,20 +2,58 @@ package config
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/nilgate/nilgate/internal/report"
-	"go.yaml.in/yaml/v3"
 )
 
 // maxConfigBytes giới hạn kích thước đọc tối đa cho tệp cấu hình trong working tree (1 MiB).
 const maxConfigBytes = 1 << 20
+
+type bilingualCopy struct {
+	en string
+	vi string
+}
+
+var tamperSafeFixHint = bilingualCopy{
+	en: "Revert working-tree policy modifications or apply policy updates through a reviewed change on the trusted base branch.",
+	vi: "Hoàn tác thay đổi tệp cấu hình trong thư mục làm việc hoặc cập nhật chính sách thông qua thay đổi được phê duyệt trên nhánh chuẩn tin cậy.",
+}
+
+var tamperMessageCatalog = map[string]bilingualCopy{
+	"removed": {
+		en: "Policy configuration file was removed in working tree; enforcement policy remains locked to trusted base commit.",
+		vi: "Tệp cấu hình chính sách đã bị xóa trong thư mục làm việc; chính sách cưỡng chế vẫn bị khóa theo commit nhánh chuẩn tin cậy.",
+	},
+	"added": {
+		en: "Policy configuration file was added in working tree without a trusted base policy; default advisory policy remains locked.",
+		vi: "Tệp cấu hình chính sách được thêm mới trong thư mục làm việc khi nhánh chuẩn chưa có cấu hình; chính sách mặc định advisory vẫn được khóa.",
+	},
+	"pathChanged": {
+		en: "Policy configuration path changed in working tree; enforcement policy remains locked to trusted base commit.",
+		vi: "Đường dẫn tệp cấu hình chính sách đã thay đổi trong thư mục làm việc; chính sách cưỡng chế vẫn bị khóa theo commit nhánh chuẩn tin cậy.",
+	},
+	"unsafe": {
+		en: "Policy configuration file in working tree is unsafe or exceeds size limits; enforcement policy remains locked to trusted base commit.",
+		vi: "Tệp cấu hình trong thư mục làm việc không an toàn hoặc vượt giới hạn dung lượng; chính sách cưỡng chế vẫn bị khóa theo commit nhánh chuẩn tin cậy.",
+	},
+	"unreadable": {
+		en: "Policy configuration file in working tree could not be safely read; enforcement policy remains locked to trusted base commit.",
+		vi: "Không thể đọc an toàn tệp cấu hình trong thư mục làm việc; chính sách cưỡng chế vẫn bị khóa theo commit nhánh chuẩn tin cậy.",
+	},
+	"invalid": {
+		en: "Policy configuration file in working tree is invalid; enforcement policy remains locked to trusted base commit.",
+		vi: "Tệp cấu hình trong thư mục làm việc không hợp lệ; chính sách cưỡng chế vẫn bị khóa theo commit nhánh chuẩn tin cậy.",
+	},
+	"modified": {
+		en: "Policy configuration changes in working tree were ignored; enforcement policy remains locked to trusted base commit.",
+		vi: "Các thay đổi chính sách trong thư mục làm việc đã bị bỏ qua; chính sách cưỡng chế vẫn bị khóa theo commit nhánh chuẩn tin cậy.",
+	},
+}
 
 // detectWorkingTreeTamper đối chiếu tệp cấu hình trong working tree với chính sách khóa từ baseCommitSHA.
 // Trả về ngôn ngữ hiển thị hợp lệ và TamperFinding (NG-CORE-POL-001) nếu phát hiện sai lệch chính sách.
@@ -26,33 +64,33 @@ func detectWorkingTreeTamper(workDir, explicitRel, basePath string, baseFound bo
 		return baseCfg.Lang, nil
 	}
 	if baseFound && !workFound {
-		return baseCfg.Lang, newPolicyTamperFinding(basePath, "Policy configuration file was removed in working tree; enforcement policy remains locked to trusted base commit.")
+		return baseCfg.Lang, newPolicyTamperFinding(basePath, "removed", baseCfg.Lang)
 	}
 	if !baseFound && workFound {
-		return baseCfg.Lang, newPolicyTamperFinding(workPath, "Policy configuration file was added in working tree without a trusted base policy; default advisory policy remains locked.")
+		return baseCfg.Lang, newPolicyTamperFinding(workPath, "added", baseCfg.Lang)
 	}
 	if workPath != basePath {
-		return baseCfg.Lang, newPolicyTamperFinding(workPath, "Policy configuration path changed in working tree; enforcement policy remains locked to trusted base commit.")
+		return baseCfg.Lang, newPolicyTamperFinding(workPath, "pathChanged", baseCfg.Lang)
 	}
 	if unsafe {
-		return baseCfg.Lang, newPolicyTamperFinding(basePath, "Policy configuration file in working tree is unsafe or exceeds size limits; enforcement policy remains locked to trusted base commit.")
+		return baseCfg.Lang, newPolicyTamperFinding(basePath, "unsafe", baseCfg.Lang)
 	}
 
 	workRaw, err := readWorkingTreeFileBounded(workDir, workPath)
 	if err != nil {
-		return baseCfg.Lang, newPolicyTamperFinding(basePath, "Policy configuration file in working tree could not be safely read; enforcement policy remains locked to trusted base commit.")
+		return baseCfg.Lang, newPolicyTamperFinding(basePath, "unreadable", baseCfg.Lang)
 	}
 	if bytes.Equal(baseRaw, workRaw) {
 		return baseCfg.Lang, nil
 	}
 	workCfg, err := Parse(workRaw)
 	if err != nil {
-		return baseCfg.Lang, newPolicyTamperFinding(basePath, "Policy configuration file in working tree is invalid; enforcement policy remains locked to trusted base commit.")
+		return baseCfg.Lang, newPolicyTamperFinding(basePath, "invalid", baseCfg.Lang)
 	}
 	if policyFieldsEqual(baseCfg, workCfg) {
 		return workCfg.Lang, nil
 	}
-	return workCfg.Lang, newPolicyTamperFinding(basePath, "Policy configuration changes in working tree were ignored; enforcement policy remains locked to trusted base commit.")
+	return workCfg.Lang, newPolicyTamperFinding(basePath, "modified", workCfg.Lang)
 }
 
 func discoverWorkingTreeCandidate(workDir, explicitRel string) (string, bool, bool) {
@@ -126,85 +164,40 @@ func readWorkingTreeFileBounded(workDir, relPath string) ([]byte, error) {
 }
 
 func policyFieldsEqual(a, b Config) bool {
-	if a.Version != b.Version || a.DefaultMode != b.DefaultMode || a.DiffScope != b.DiffScope {
-		return false
-	}
-	if !rulesEqual(a.Rules, b.Rules) {
-		return false
-	}
-	return groupsEqual(a.Groups, b.Groups)
+	return a.PolicyDigest() == b.PolicyDigest()
 }
 
-func rulesEqual(a, b map[string]RulePolicy) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, va := range a {
-		if vb, ok := b[k]; !ok || va != vb {
-			return false
-		}
-	}
-	return true
-}
-
-func groupsEqual(a, b map[string]yaml.Node) bool {
-	if len(a) == 0 && len(b) == 0 {
-		return true
-	}
-	ba, errA := canonicalGroupsJSON(a)
-	bb, errB := canonicalGroupsJSON(b)
-	if errA != nil || errB != nil {
-		return false
-	}
-	return bytes.Equal(ba, bb)
-}
-
-func canonicalGroupsJSON(groups map[string]yaml.Node) ([]byte, error) {
-	normalized := make(map[string]any, len(groups))
-	for key, node := range groups {
-		var decoded any
-		if err := node.Decode(&decoded); err != nil {
-			return nil, err
-		}
-		normalized[key] = normalizeYAMLValue(decoded)
-	}
-	return json.Marshal(normalized)
-}
-
-func normalizeYAMLValue(v any) any {
-	switch typed := v.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(typed))
-		for k, val := range typed {
-			out[k] = normalizeYAMLValue(val)
-		}
-		return out
-	case map[any]any:
-		out := make(map[string]any, len(typed))
-		for k, val := range typed {
-			out[fmt.Sprint(k)] = normalizeYAMLValue(val)
-		}
-		return out
-	case []any:
-		out := make([]any, len(typed))
-		for i, val := range typed {
-			out[i] = normalizeYAMLValue(val)
-		}
-		return out
-	default:
-		return v
-	}
-}
-
-func newPolicyTamperFinding(relPath, message string) *report.Finding {
+func newPolicyTamperFinding(relPath, reasonKey, lang string) *report.Finding {
+	msgCopy := tamperMessageCatalog[reasonKey]
 	return &report.Finding{
 		RuleID:      RulePolicyTamper,
 		Group:       "core",
 		Severity:    report.SeverityInfo,
 		Mode:        string(ModeAdvisory),
 		Location:    report.Location{File: relPath},
-		Message:     message,
-		SafeFixHint: "Revert working-tree policy modifications or apply policy updates through a reviewed change on the trusted base branch.",
+		Message:     pickLocalizedText(msgCopy, lang),
+		SafeFixHint: pickLocalizedText(tamperSafeFixHint, lang),
 		DocsURL:     PolicyTamperDocsURL,
 	}
+}
+
+// LocalizePolicyTamperFinding chuyển đổi Message và SafeFixHint của NG-CORE-POL-001 theo ngôn ngữ en|vi.
+func LocalizePolicyTamperFinding(f *report.Finding, lang string) {
+	if f == nil || f.RuleID != RulePolicyTamper {
+		return
+	}
+	for _, msgCopy := range tamperMessageCatalog {
+		if f.Message == msgCopy.en || f.Message == msgCopy.vi {
+			f.Message = pickLocalizedText(msgCopy, lang)
+			break
+		}
+	}
+	f.SafeFixHint = pickLocalizedText(tamperSafeFixHint, lang)
+}
+
+func pickLocalizedText(c bilingualCopy, lang string) string {
+	if strings.EqualFold(lang, "vi") {
+		return c.vi
+	}
+	return c.en
 }

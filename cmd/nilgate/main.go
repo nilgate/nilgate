@@ -7,12 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/nilgate/nilgate/internal/config"
 	"github.com/nilgate/nilgate/internal/engine"
 	"github.com/nilgate/nilgate/internal/exitcode"
-	"github.com/nilgate/nilgate/internal/report"
 	"github.com/nilgate/nilgate/internal/version"
 )
 
@@ -38,8 +36,9 @@ Common group flags:
   --policy-base <ref>    Trusted git ref for blocking policy (anti-PR tamper)
   --base <ref>           Git base ref for PR diff-scoped execution
   --no-diff              Disable diff-scoped filtering
+  --eval-time <rfc3339>  Evaluation time override (forbidden with --policy-base)
   --format <fmt>         Output format: text | json | sarif | markdown (default: text)
-  --lang <en|vi>         Report language (default: en)
+  --lang <en|vi>         Report language (default: config lang or en)
   --target <id>          Monorepo target key for PR comment marker
   --output <path>        Write report to file instead of stdout
 
@@ -51,8 +50,7 @@ Exit codes (precedence 2 > 1 > 3 > 0):
 `
 
 func newKernel() *engine.Engine {
-	// Core Kernel initializes with no domain plugins registered yet.
-	// Verification groups (starting with `nilgate db` in M1) register via eng.Register(...).
+	// Khởi tạo Lõi kiểm chứng chưa đăng ký plugin miền cụ thể.
 	return engine.New()
 }
 
@@ -68,22 +66,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitcode.Pass
 
 	case "-v", "--version", "version":
-		info := version.Current()
-		if len(args) > 1 {
-			if len(args) == 2 && args[1] == "--json" {
-				enc := json.NewEncoder(stdout)
-				enc.SetIndent("", "  ")
-				if err := enc.Encode(info); err != nil {
-					fmt.Fprintf(stderr, "nilgate: encode version json: %v\n", err)
-					return exitcode.ToolError
-				}
-				return exitcode.Pass
-			}
-			fmt.Fprintf(stderr, "nilgate: unknown flag for version: %q\n", args[1])
-			return exitcode.ToolError
-		}
-		fmt.Fprintln(stdout, info.String())
-		return exitcode.Pass
+		return runVersion(args[1:], stdout, stderr)
 
 	case "config":
 		return runConfig(args[1:], stdout, stderr)
@@ -95,6 +78,25 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "nilgate: unknown command %q\nRun 'nilgate --help' for usage.\n", args[0])
 		return exitcode.ToolError
 	}
+}
+
+func runVersion(args []string, stdout, stderr io.Writer) int {
+	info := version.Current()
+	if len(args) == 0 {
+		fmt.Fprintln(stdout, info.String())
+		return exitcode.Pass
+	}
+	if len(args) == 1 && args[0] == "--json" {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(info); err != nil {
+			fmt.Fprintf(stderr, "nilgate: encode version json: %v\n", err)
+			return exitcode.ToolError
+		}
+		return exitcode.Pass
+	}
+	fmt.Fprintf(stderr, "nilgate: unknown flag for version: %q\n", args[0])
+	return exitcode.ToolError
 }
 
 func runConfig(args []string, stdout, stderr io.Writer) int {
@@ -150,6 +152,7 @@ func runGroup(groupName string, args []string, stdout, stderr io.Writer) int {
 	policyBase := fs.String("policy-base", "", "Trusted git ref for blocking policy")
 	diffBase := fs.String("base", "", "Git base ref for PR diff-scoped execution")
 	noDiff := fs.Bool("no-diff", false, "Disable PR diff-scoped filtering")
+	evalTime := fs.String("eval-time", "", "Evaluation time override in RFC3339 (forbidden with --policy-base)")
 	format := fs.String("format", "text", "Output format: text | json | sarif | markdown")
 	lang := fs.String("lang", "en", "Report language: en | vi")
 	targetKey := fs.String("target", groupName, "Target key for PR comment marker")
@@ -158,60 +161,60 @@ func runGroup(groupName string, args []string, stdout, stderr io.Writer) int {
 		return exitcode.ToolError
 	}
 
-	if *lang != "en" && *lang != "vi" {
-		fmt.Fprintf(stderr, "nilgate %s: unsupported --lang %q (supported: en, vi)\n", groupName, *lang)
+	cliLang, ok := validateGroupOverrideFlags(fs, groupName, *policyBase, *evalTime, *lang, stderr)
+	if !ok {
 		return exitcode.ToolError
 	}
 
 	eng := newKernel()
 	rep, err := eng.Execute(context.Background(), engine.Options{
-		ConfigPath:     *cfgPath,
-		TrustedBaseRef: *policyBase,
-		DiffBaseRef:    *diffBase,
-		DisableDiff:    *noDiff,
-		Groups:         []string{groupName},
+		ConfigPath:       *cfgPath,
+		TrustedBaseRef:   *policyBase,
+		DiffBaseRef:      *diffBase,
+		DisableDiff:      *noDiff,
+		EvalTimeOverride: *evalTime,
+		Lang:             cliLang,
+		Groups:           []string{groupName},
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "nilgate %s: %v\n", groupName, err)
 		return exitcode.ToolError
 	}
 
-	var rendered []byte
-	switch *format {
-	case "text":
-		rendered = []byte(report.RenderText(rep, *lang))
-	case "json":
-		rendered, err = json.MarshalIndent(rep, "", "  ")
-		if err != nil {
-			fmt.Fprintf(stderr, "nilgate %s: encode json: %v\n", groupName, err)
-			return exitcode.ToolError
-		}
-		rendered = append(rendered, '\n')
-	case "sarif":
-		rendered, err = report.RenderSARIF(rep)
-		if err != nil {
-			fmt.Fprintf(stderr, "nilgate %s: encode sarif: %v\n", groupName, err)
-			return exitcode.ToolError
-		}
-		rendered = append(rendered, '\n')
-	case "markdown":
-		rendered = []byte(report.RenderMarkdown(rep, *lang, *targetKey))
-	default:
-		fmt.Fprintf(stderr, "nilgate %s: unsupported --format %q (supported: text, json, sarif, markdown)\n", groupName, *format)
-		return exitcode.ToolError
+	renderLang := rep.EffectiveLang
+	if renderLang == "" {
+		renderLang = "en"
 	}
+	return renderAndWriteReport(groupName, *format, renderLang, *targetKey, *outPath, rep, stdout, stderr)
+}
 
-	if *outPath != "" {
-		cleanOut := filepath.Clean(*outPath)
-		if err := os.WriteFile(cleanOut, rendered, 0o600); err != nil {
-			fmt.Fprintf(stderr, "nilgate %s: write output %q: %v\n", groupName, cleanOut, err)
-			return exitcode.ToolError
+func validateGroupOverrideFlags(fs *flag.FlagSet, groupName, policyBase, evalTime, lang string, stderr io.Writer) (string, bool) {
+	var langSet, evalTimeSet bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "lang":
+			langSet = true
+		case "eval-time":
+			evalTimeSet = true
 		}
-	} else {
-		_, _ = stdout.Write(rendered)
+	})
+	cliLang := ""
+	if langSet {
+		cliLang = lang
+		if cliLang != "en" && cliLang != "vi" {
+			fmt.Fprintf(stderr, "nilgate %s: unsupported --lang %q (supported: en, vi)\n", groupName, cliLang)
+			return "", false
+		}
 	}
-
-	return rep.ExitCode
+	if evalTimeSet && evalTime == "" {
+		if policyBase != "" {
+			fmt.Fprintf(stderr, "nilgate %s: %s: Evaluation clock override is forbidden when running with a locked policy base.\n", groupName, config.ErrCodeClockOverrideForbidden)
+		} else {
+			fmt.Fprintf(stderr, "nilgate %s: %s: invalid evaluation time override (expected RFC3339)\n", groupName, config.ErrConfigSchemaInvalid)
+		}
+		return "", false
+	}
+	return cliLang, true
 }
 
 func main() {

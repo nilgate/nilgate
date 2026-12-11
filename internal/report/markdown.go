@@ -5,29 +5,14 @@ import (
 	"strings"
 )
 
-// RenderMarkdown renders an escaped PR comment (EN default per O6, `--lang vi` optional)
-// with an idempotent monorepo marker (`<!-- nilgate-report:id=<hash> -->`).
+// RenderMarkdown kết xuất bình luận PR đã thoát ký tự an toàn (EN mặc định, hỗ trợ --lang vi)
+// kèm đánh dấu định danh monorepo (<!-- nilgate-report:id=<hash> -->).
 func RenderMarkdown(rep *EvidenceReport, lang, targetKey string) string {
 	vi := strings.EqualFold(lang, "vi")
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "<!-- nilgate-report:id=%s -->\n", TargetMarkerHash(targetKey))
-
-	if vi {
-		fmt.Fprintf(&b, "## nilgate — Báo cáo kiểm chứng (`%s`)\n\n", rep.Status)
-		fmt.Fprintf(&b, "- **Mã thoát:** `%d` · **Policy digest:** `%s` (`%s`)\n", rep.ExitCode, EscapeMarkdown(rep.PolicyDigest), EscapeMarkdown(rep.PolicySource))
-	} else {
-		fmt.Fprintf(&b, "## nilgate — Verification Report (`%s`)\n\n", rep.Status)
-		fmt.Fprintf(&b, "- **Exit code:** `%d` · **Policy digest:** `%s` (`%s`)\n", rep.ExitCode, EscapeMarkdown(rep.PolicyDigest), EscapeMarkdown(rep.PolicySource))
-	}
-
-	if rep.IncompleteReason != "" {
-		if vi {
-			fmt.Fprintf(&b, "- **Lý do chưa hoàn tất (`INCOMPLETE`):** %s\n", EscapeMarkdown(rep.IncompleteReason))
-		} else {
-			fmt.Fprintf(&b, "- **Incomplete reason:** %s\n", EscapeMarkdown(rep.IncompleteReason))
-		}
-	}
+	writeMarkdownHeader(&b, rep, vi)
 
 	b.WriteString("\n")
 	if len(rep.Findings) == 0 {
@@ -45,39 +30,59 @@ func RenderMarkdown(rep *EvidenceReport, lang, targetKey string) string {
 		b.WriteString("| Rule | Mode | Location | Details | Safe Fix Hint |\n")
 	}
 	b.WriteString("|---|---|---|---|---|\n")
-
 	for _, f := range rep.Findings {
-		loc := EscapeMarkdown(f.Location.File)
-		if f.Location.StartLine > 0 {
-			loc = fmt.Sprintf("%s:%d", loc, f.Location.StartLine)
-		}
-		modeLabel := EscapeMarkdown(f.Mode)
-		if f.Suppressed {
-			modeLabel = fmt.Sprintf("suppressed (%s)", EscapeMarkdown(f.SuppressionReason))
-		}
-		hint := EscapeMarkdown(f.SafeFixHint)
-		if hint == "" {
-			hint = "—"
-		}
-		fmt.Fprintf(&b, "| `%s` | %s | `%s` | %s | %s |\n",
-			EscapeMarkdown(f.RuleID),
-			modeLabel,
-			loc,
-			EscapeMarkdown(f.Message),
-			hint,
-		)
+		writeMarkdownFindingRow(&b, f)
 	}
-
 	return b.String()
 }
 
-// RenderText renders a clean ANSI-safe terminal summary.
+func writeMarkdownHeader(b *strings.Builder, rep *EvidenceReport, vi bool) {
+	if vi {
+		fmt.Fprintf(b, "## nilgate — Báo cáo kiểm chứng (`%s`)\n\n", rep.Status)
+		fmt.Fprintf(b, "- **Mã thoát:** `%d` · **Policy digest:** `%s` (`%s`)\n", rep.ExitCode, EscapeMarkdown(rep.PolicyDigest), EscapeMarkdown(rep.PolicySource))
+	} else {
+		fmt.Fprintf(b, "## nilgate — Verification Report (`%s`)\n\n", rep.Status)
+		fmt.Fprintf(b, "- **Exit code:** `%d` · **Policy digest:** `%s` (`%s`)\n", rep.ExitCode, EscapeMarkdown(rep.PolicyDigest), EscapeMarkdown(rep.PolicySource))
+	}
+	if rep.IncompleteReason == "" {
+		return
+	}
+	if vi {
+		fmt.Fprintf(b, "- **Lý do chưa hoàn tất (`INCOMPLETE`):** %s\n", EscapeMarkdown(rep.IncompleteReason))
+	} else {
+		fmt.Fprintf(b, "- **Incomplete reason:** %s\n", EscapeMarkdown(rep.IncompleteReason))
+	}
+}
+
+func writeMarkdownFindingRow(b *strings.Builder, f Finding) {
+	loc := EscapeMarkdown(f.Location.File)
+	if f.Location.StartLine > 0 {
+		loc = fmt.Sprintf("%s:%d", loc, f.Location.StartLine)
+	}
+	modeLabel := EscapeMarkdown(f.Mode)
+	if f.Suppressed {
+		modeLabel = fmt.Sprintf("suppressed (%s)", EscapeMarkdown(f.SuppressionReason))
+	}
+	hint := EscapeMarkdown(f.SafeFixHint)
+	if hint == "" {
+		hint = "—"
+	}
+	fmt.Fprintf(b, "| `%s` | %s | `%s` | %s | %s |\n",
+		EscapeMarkdown(f.RuleID),
+		modeLabel,
+		loc,
+		EscapeMarkdown(f.Message),
+		hint,
+	)
+}
+
+// RenderText kết xuất tóm tắt đầu ra dòng lệnh an toàn ANSI theo ngôn ngữ en|vi.
 func RenderText(rep *EvidenceReport, lang string) string {
 	vi := strings.EqualFold(lang, "vi")
 	var b strings.Builder
 
 	if vi {
-		fmt.Fprintf(&b, "nilgate [%s] exit=%d policy=%s (%s)\n",
+		fmt.Fprintf(&b, "nilgate [%s] mã thoát=%d chính sách=%s (%s)\n",
 			rep.Status, rep.ExitCode, StripANSI(rep.PolicyDigest), StripANSI(rep.PolicySource))
 	} else {
 		fmt.Fprintf(&b, "nilgate [%s] exit=%d policy=%s (%s)\n",
@@ -85,7 +90,11 @@ func RenderText(rep *EvidenceReport, lang string) string {
 	}
 
 	if rep.IncompleteReason != "" {
-		fmt.Fprintf(&b, "  incomplete: %s\n", StripANSI(rep.IncompleteReason))
+		if vi {
+			fmt.Fprintf(&b, "  chưa hoàn tất: %s\n", StripANSI(rep.IncompleteReason))
+		} else {
+			fmt.Fprintf(&b, "  incomplete: %s\n", StripANSI(rep.IncompleteReason))
+		}
 	}
 	for _, f := range rep.Findings {
 		tag := strings.ToUpper(f.Mode)
@@ -98,7 +107,11 @@ func RenderText(rep *EvidenceReport, lang string) string {
 		}
 		fmt.Fprintf(&b, "  [%s] %s (%s): %s\n", tag, StripANSI(f.RuleID), loc, StripANSI(f.Message))
 		if f.SafeFixHint != "" {
-			fmt.Fprintf(&b, "    fix: %s\n", StripANSI(f.SafeFixHint))
+			if vi {
+				fmt.Fprintf(&b, "    gợi ý sửa: %s\n", StripANSI(f.SafeFixHint))
+			} else {
+				fmt.Fprintf(&b, "    fix: %s\n", StripANSI(f.SafeFixHint))
+			}
 		}
 	}
 	return b.String()

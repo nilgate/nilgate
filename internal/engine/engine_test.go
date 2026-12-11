@@ -181,3 +181,56 @@ func TestEngineLangOnlyNoTamperAndUnresolvableBaseError(t *testing.T) {
 		}
 	})
 }
+
+func TestEngineTC003ClockOverrideAndBilingualDeterminism(t *testing.T) {
+	t.Run("ghi đè đồng hồ khi có TrustedBaseRef trả ERR_CLOCK_OVERRIDE_FORBIDDEN", func(t *testing.T) {
+		dir, _ := setupEngineGitRepo(t, "version: \"0\"\n")
+		eng := New()
+		for _, val := range []string{"2020-01-01T00:00:00Z", "   "} {
+			_, err := eng.Execute(context.Background(), Options{WorkDir: dir, TrustedBaseRef: "main", EvalTimeOverride: val, DisableDiff: true, Groups: []string{"mock"}})
+			if err == nil || !strings.Contains(err.Error(), "ERR_CLOCK_OVERRIDE_FORBIDDEN") {
+				t.Fatalf("kỳ vọng ERR_CLOCK_OVERRIDE_FORBIDDEN cho %q, nhận: %v", val, err)
+			}
+		}
+	})
+
+	t.Run("ghi đè đồng hồ khi không khóa base chấp nhận RFC3339 và từ chối định dạng sai", func(t *testing.T) {
+		dir := setupEngineMockDir(t)
+		eng := New()
+		eng.Register(mockPlugin{name: "mock", result: GroupResult{Group: "mock"}})
+
+		rep, err := eng.Execute(context.Background(), Options{WorkDir: dir, EvalTimeOverride: "2026-12-10T14:00:00Z", DisableDiff: true, Groups: []string{"mock"}})
+		if err != nil || rep.GeneratedAt != "2026-12-10T14:00:00Z" {
+			t.Fatalf("kỳ vọng GeneratedAt ghim cứng RFC3339, nhận err=%v at=%q", err, rep.GeneratedAt)
+		}
+		for _, bad := range []string{"not-a-time", "   "} {
+			if _, err := eng.Execute(context.Background(), Options{WorkDir: dir, EvalTimeOverride: bad, DisableDiff: true}); err == nil || !strings.Contains(err.Error(), "ERR_CONFIG_SCHEMA_INVALID") {
+				t.Fatalf("kỳ vọng ERR_CONFIG_SCHEMA_INVALID cho EvalTimeOverride %q, nhận: %v", bad, err)
+			}
+		}
+	})
+
+	t.Run("chạy cùng kịch bản với Lang en và vi giữ nguyên PolicyDigest và đổi bản tin NG-CORE-POL-001", func(t *testing.T) {
+		dir, _ := setupEngineGitRepo(t, "version: \"0\"\nlang: en\ndefaultMode: blocking\n")
+		if err := os.WriteFile(filepath.Join(dir, "nilgate.yaml"), []byte("version: \"0\"\nlang: en\ndefaultMode: advisory\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		eng := New()
+		eng.Register(mockPlugin{name: "mock", result: GroupResult{Group: "mock"}})
+
+		repEN, err := eng.Execute(context.Background(), Options{WorkDir: dir, TrustedBaseRef: "main", Lang: "en", DisableDiff: true, Groups: []string{"mock"}})
+		if err != nil {
+			t.Fatalf("Execute en thất bại: %v", err)
+		}
+		repVI, err := eng.Execute(context.Background(), Options{WorkDir: dir, TrustedBaseRef: "main", Lang: "vi", DisableDiff: true, Groups: []string{"mock"}})
+		if err != nil {
+			t.Fatalf("Execute vi thất bại: %v", err)
+		}
+		if repEN.PolicyDigest != repVI.PolicyDigest || repEN.ExitCode != repVI.ExitCode || repEN.Findings[0].RuleID != repVI.Findings[0].RuleID || repEN.Findings[0].Location != repVI.Findings[0].Location {
+			t.Fatalf("kết quả cốt lõi bị lệch giữa en và vi")
+		}
+		if repEN.Findings[0].Message == repVI.Findings[0].Message || repVI.EffectiveLang != "vi" {
+			t.Fatalf("bản tin chưa chuyển sang Tiếng Việt: en=%q vi=%q", repEN.Findings[0].Message, repVI.Findings[0].Message)
+		}
+	})
+}
