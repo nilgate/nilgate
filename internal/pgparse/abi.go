@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	pg_query "github.com/pganalyze/pg_query_go/v6"
 	"google.golang.org/protobuf/proto"
@@ -20,6 +21,7 @@ const (
 // RawParseError chứa siêu dữ liệu vị trí lỗi từ libpg_query; rawMessage không xuất ra ngoài để tuân thủ S1.
 type RawParseError struct {
 	Line       int
+	Column     int
 	CursorPos  int
 	FuncName   string
 	rawMessage string
@@ -29,6 +31,9 @@ type RawParseError struct {
 func (e *RawParseError) Error() string {
 	if e == nil {
 		return "sql parse error"
+	}
+	if e.Column > 0 {
+		return fmt.Sprintf("sql parse error at line %d, column %d, cursor %d", e.Line, e.Column, e.CursorPos)
 	}
 	return fmt.Sprintf("sql parse error at line %d, cursor %d", e.Line, e.CursorPos)
 }
@@ -81,7 +86,11 @@ func runProtobufABI(sqlText string, pick func(*wasmABI) (*lazyFunc, *lazyFunc)) 
 	defer inputC.free(ctx)
 
 	callFn, freeFn := pick(a)
-	return a.callProtobufResult(ctx, callFn, freeFn, inputC)
+	raw, err := a.callProtobufResult(ctx, callFn, freeFn, inputC)
+	if err != nil {
+		return nil, remapRawParseError(err, sqlText, newLineIndex(sqlText), 0, len(sqlText))
+	}
+	return raw, nil
 }
 
 func rejectEmbeddedNUL(sqlText string) error {
@@ -89,9 +98,11 @@ func rejectEmbeddedNUL(sqlText string) error {
 	if idx < 0 {
 		return nil
 	}
+	line, col := newLineIndex(sqlText).lineColAtByte(sqlText, idx)
 	return &RawParseError{
-		Line:       1 + strings.Count(sqlText[:idx], "\n"),
-		CursorPos:  idx + 1,
+		Line:       line,
+		Column:     col,
+		CursorPos:  utf8.RuneCountInString(sqlText[:idx]) + 1,
 		FuncName:   "nul_byte_guard",
 		rawMessage: "invalid byte sequence: embedded NUL byte",
 	}
