@@ -1,0 +1,925 @@
+{
+  "schemaVersion": "0.1.0",
+  "batch": "part1",
+  "entries": [
+    {
+      "id": "oss-p1-01",
+      "repo": "inngest/nextjs-inngest-neon-auto-embeddings",
+      "repoUrl": "https://github.com/inngest/nextjs-inngest-neon-auto-embeddings",
+      "commitSha": "b0e71359c5e92530d30612014c930abd494b0f02",
+      "license": "Apache-2.0",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 1,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "PASS",
+        "expectedRules": [],
+        "notes": "Migration thuần chỉ chứa CREATE TABLE contacts; quét Squawk v2.75.0 ra 0 cảnh báo khóa bảng Họ R/Họ L và 0 lỗi RLS."
+      }
+    },
+    {
+      "id": "oss-p1-02",
+      "repo": "MeninoNias/lofi-bot",
+      "repoUrl": "https://github.com/MeninoNias/lofi-bot",
+      "commitSha": "1be7d50dd3d2b9316998688789b7055117a9d7fa",
+      "license": "MIT",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 1,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "PASS",
+        "expectedRules": [],
+        "notes": "Migration thuần chỉ chứa 5 lệnh CREATE TABLE; quét Squawk v2.75.0 ra 0 cảnh báo khóa bảng Họ R/Họ L và 0 lỗi RLS."
+      }
+    },
+    {
+      "id": "oss-p1-03",
+      "repo": "adrianmjim/hono-api-example",
+      "repoUrl": "https://github.com/adrianmjim/hono-api-example",
+      "commitSha": "988a5272bdc520798e7f48942fd898faea0559b7",
+      "license": "MIT",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 1,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "PASS",
+        "expectedRules": [],
+        "notes": "Migration thuần chỉ chứa CREATE TABLE Cat; quét Squawk v2.75.0 ra 0 cảnh báo khóa bảng Họ R/Họ L và 0 lỗi RLS."
+      }
+    },
+    {
+      "id": "oss-p1-04",
+      "repo": "nixrajput/portfolio-nextjs",
+      "repoUrl": "https://github.com/nixrajput/portfolio-nextjs",
+      "commitSha": "118e35295fc70beccb05bee7d1713abf3f67fb2e",
+      "license": "MIT",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 18,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0000_wandering_black_cat.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-DRZ-005",
+            "file": "0003_worried_thor_girl.sql",
+            "minCount": 1,
+            "note": "DROP COLUMN cần kiểm tra tham chiếu tĩnh và tách 2 pha"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_testimonials.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 118e35295f bằng Squawk v2.75.0; phát hiện NG-DB-DRZ-005, NG-DB-SQK-L01, NG-DB-SQK-R02. Lưu ý SPEC-014: rule Họ R nằm trên tệp khởi tạo ở mức advisory/info, kết cục FAIL bảo đảm từ Họ L (NG-DB-SQK-L01) hoặc tệp 0001+."
+      }
+    },
+    {
+      "id": "oss-p1-05",
+      "repo": "instructa/constructa-starter",
+      "repoUrl": "https://github.com/instructa/constructa-starter",
+      "commitSha": "17b006e00e1bbc2929d4e53bb0dc8d8e45f244b4",
+      "license": "MIT",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 11,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0001_furry_doctor_doom.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R03",
+            "file": "0004_clammy_kabuki.sql",
+            "minCount": 1,
+            "note": "ADD COLUMN NOT NULL thiếu giá trị mặc định an toàn"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R06",
+            "file": "0004_clammy_kabuki.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT UNIQUE trực tiếp không qua chỉ mục CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-DRZ-005",
+            "file": "0005_strong_titanium_man.sql",
+            "minCount": 1,
+            "note": "DROP COLUMN cần kiểm tra tham chiếu tĩnh và tách 2 pha"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_furry_doctor_doom.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 17b006e00e bằng Squawk v2.75.0; phát hiện NG-DB-DRZ-005, NG-DB-SQK-L01, NG-DB-SQK-R02, NG-DB-SQK-R03, NG-DB-SQK-R06."
+      }
+    },
+    {
+      "id": "oss-p1-06",
+      "repo": "doolijb/serene-pub",
+      "repoUrl": "https://github.com/doolijb/serene-pub",
+      "commitSha": "d8587d7db1fa5c1e81f9ec0cb0c60e73c9ac7782",
+      "license": "AGPL-3.0",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 95,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0000_stiff_puma.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0006_tiny_power_man.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R03",
+            "file": "0004_nostalgic_blue_marvel.sql",
+            "minCount": 1,
+            "note": "SET NOT NULL hoặc thêm cột NOT NULL trên bảng hiện hữu"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R04",
+            "file": "0004_nostalgic_blue_marvel.sql",
+            "minCount": 1,
+            "note": "ALTER COLUMN TYPE gây viết lại bảng và khóa ACCESS EXCLUSIVE"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_unique_stone_men.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit d8587d7db1 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R03, NG-DB-SQK-R04. Lưu ý SPEC-014: rule Họ R nằm trên tệp khởi tạo ở mức advisory/info, kết cục FAIL bảo đảm từ Họ L (NG-DB-SQK-L01) hoặc tệp 0001+."
+      }
+    },
+    {
+      "id": "oss-p1-07",
+      "repo": "Some1Uknow/learn-solana",
+      "repoUrl": "https://github.com/Some1Uknow/learn-solana",
+      "commitSha": "9106d06759c2adb03a02aa91d4b64e7e166b8e18",
+      "license": "MIT",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 12,
+      "rlsProfile": "auto",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0004_puzzling_mystique.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0002_sharp_marvel_boy.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R03",
+            "file": "0001_smiling_annihilus.sql",
+            "minCount": 1,
+            "note": "ADD COLUMN NOT NULL thiếu giá trị mặc định an toàn"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R04",
+            "file": "0003_plain_princess_powerful.sql",
+            "minCount": 1,
+            "note": "ALTER COLUMN TYPE gây viết lại bảng và khóa ACCESS EXCLUSIVE"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_smiling_annihilus.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 9106d06759 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R03, NG-DB-SQK-R04."
+      }
+    },
+    {
+      "id": "oss-p1-08",
+      "repo": "zhravan/proxydeck",
+      "repoUrl": "https://github.com/zhravan/proxydeck",
+      "commitSha": "0135674390b45b2f9258e36380cfa5434db76c93",
+      "license": "MIT",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 4,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0003_domain_check_runs.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0001_strange_jasper_sitwell.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_strange_jasper_sitwell.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 0135674390 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02."
+      }
+    },
+    {
+      "id": "oss-p1-09",
+      "repo": "WalrusQuant/cadence",
+      "repoUrl": "https://github.com/WalrusQuant/cadence",
+      "commitSha": "ef3ab208849aaccc2ebce879018bb815b244541b",
+      "license": "Apache-2.0",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 10,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0004_silent_prima.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0000_init.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R03",
+            "file": "0004_silent_prima.sql",
+            "minCount": 1,
+            "note": "SET NOT NULL hoặc thêm cột NOT NULL trên bảng hiện hữu"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R05",
+            "file": "0007_nostalgic_sumo.sql",
+            "minCount": 1,
+            "note": "DROP INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_rip_ai_tables.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit ef3ab20884 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R03, NG-DB-SQK-R05. Lưu ý SPEC-014: rule Họ R nằm trên tệp khởi tạo ở mức advisory/info, kết cục FAIL bảo đảm từ Họ L (NG-DB-SQK-L01) hoặc tệp 0001+."
+      }
+    },
+    {
+      "id": "oss-p1-10",
+      "repo": "bedest-hq/bedest",
+      "repoUrl": "https://github.com/bedest-hq/bedest",
+      "commitSha": "6479a94ca970e0de0abc0014d48d1c0e0a5cb509",
+      "license": "MIT",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 25,
+      "rlsProfile": "on",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-RLS-001",
+            "file": "0001_billing_events.sql",
+            "minCount": 1,
+            "note": "Bảng billing_events tạo mới trong dự án bật RLS nhưng thiếu ENABLE ROW LEVEL SECURITY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0002_session_token_families.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0000_shallow_exiles.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R05",
+            "file": "0006_users_email_lower_unique.sql",
+            "minCount": 1,
+            "note": "DROP INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0002_session_token_families.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 6479a94ca9 bằng Squawk v2.75.0; phát hiện NG-DB-RLS-001, NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R05. Lưu ý SPEC-014: rule Họ R nằm trên tệp khởi tạo ở mức advisory/info, kết cục FAIL bảo đảm từ Họ L (NG-DB-SQK-L01) hoặc tệp 0001+."
+      }
+    },
+    {
+      "id": "oss-p1-11",
+      "repo": "vlapugb/RateMyTeacher",
+      "repoUrl": "https://github.com/vlapugb/RateMyTeacher",
+      "commitSha": "c3d0699e1b75b8a0182b3165ba67009fc5968212",
+      "license": "AGPL-3.0",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 4,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0001_teacher_runtime_tables.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0000_messy_misty_knight.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-DRZ-005",
+            "file": "0002_drop_unused_legacy_tables.sql",
+            "minCount": 1,
+            "note": "DROP TABLE cần kiểm tra tham chiếu tĩnh và tách 2 pha"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_teacher_runtime_tables.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit c3d0699e1b bằng Squawk v2.75.0; phát hiện NG-DB-DRZ-005, NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02. Lưu ý SPEC-014: rule Họ R nằm trên tệp khởi tạo ở mức advisory/info, kết cục FAIL bảo đảm từ Họ L (NG-DB-SQK-L01) hoặc tệp 0001+."
+      }
+    },
+    {
+      "id": "oss-p1-12",
+      "repo": "Sander-HR/openviz",
+      "repoUrl": "https://github.com/Sander-HR/openviz",
+      "commitSha": "dade39b66d9ffe2d201f64bebc4503fdb0ed8c83",
+      "license": "MIT",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 7,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0004_easy_boomer.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0001_flimsy_silver_fox.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R04",
+            "file": "0006_wealthy_bastion.sql",
+            "minCount": 1,
+            "note": "ALTER COLUMN TYPE gây viết lại bảng và khóa ACCESS EXCLUSIVE"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_flimsy_silver_fox.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit dade39b66d bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R04."
+      }
+    },
+    {
+      "id": "oss-p1-13",
+      "repo": "5cisummai/freeappractice",
+      "repoUrl": "https://github.com/5cisummai/freeappractice",
+      "commitSha": "4b29ad4448f5daadf6e1c3e7a7aa36e3eb9f494e",
+      "license": "Apache-2.0",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 10,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0001_chemical_the_captain.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0003_slippery_prowler.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R05",
+            "file": "0009_flimsy_masked_marvel.sql",
+            "minCount": 1,
+            "note": "DROP INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-DRZ-005",
+            "file": "0002_super_usage_credits_milli.sql",
+            "minCount": 1,
+            "note": "RENAME COLUMN cần kiểm tra tham chiếu tĩnh và tách 2 pha"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_chemical_the_captain.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 4b29ad4448 bằng Squawk v2.75.0; phát hiện NG-DB-DRZ-005, NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R05."
+      }
+    },
+    {
+      "id": "oss-p1-14",
+      "repo": "Miransas/miransas",
+      "repoUrl": "https://github.com/Miransas/miransas",
+      "commitSha": "b5763a8f239fbed55e9b87fdf74c5eb6a5179eea",
+      "license": "MIT",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 2,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0001_left_lightspeed.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R03",
+            "file": "0001_left_lightspeed.sql",
+            "minCount": 1,
+            "note": "ADD COLUMN NOT NULL thiếu giá trị mặc định an toàn"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_left_lightspeed.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit b5763a8f23 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R03."
+      }
+    },
+    {
+      "id": "oss-p1-15",
+      "repo": "joyautomation/mantle",
+      "repoUrl": "https://github.com/joyautomation/mantle",
+      "commitSha": "1441e124c39890655174d136da757fc11103fa5f",
+      "license": "Apache-2.0",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 10,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "0007_metric_identity_index.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0008_dazzling_karen_page.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R04",
+            "file": "0002_flat_dexter_bennett.sql",
+            "minCount": 1,
+            "note": "ALTER COLUMN TYPE gây viết lại bảng và khóa ACCESS EXCLUSIVE"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_daily_trish_tilby.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 1441e124c3 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R04."
+      }
+    },
+    {
+      "id": "oss-p1-16",
+      "repo": "JoshBashed/canvas-trmnl",
+      "repoUrl": "https://github.com/JoshBashed/canvas-trmnl",
+      "commitSha": "f99272ca420c5852c857fd8ffaf701dbe72cfd95",
+      "license": "ISC",
+      "ormProfile": "drizzle-journal-v0",
+      "migrationsDir": "drizzle",
+      "migrationCount": 3,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "0000_outgoing_loners.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R03",
+            "file": "0002_vengeful_runaways.sql",
+            "minCount": 1,
+            "note": "SET NOT NULL hoặc thêm cột NOT NULL trên bảng hiện hữu"
+          },
+          {
+            "ruleId": "NG-DB-DRZ-005",
+            "file": "0002_vengeful_runaways.sql",
+            "minCount": 1,
+            "note": "DROP COLUMN cần kiểm tra tham chiếu tĩnh và tách 2 pha"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "0001_faithful_the_initiative.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit f99272ca42 bằng Squawk v2.75.0; phát hiện NG-DB-DRZ-005, NG-DB-SQK-L01, NG-DB-SQK-R02, NG-DB-SQK-R03. Lưu ý SPEC-014: rule Họ R nằm trên tệp khởi tạo ở mức advisory/info, kết cục FAIL bảo đảm từ Họ L (NG-DB-SQK-L01) hoặc tệp 0001+."
+      }
+    },
+    {
+      "id": "oss-p1-17",
+      "repo": "jfranciscosousa/urls.wtf",
+      "repoUrl": "https://github.com/jfranciscosousa/urls.wtf",
+      "commitSha": "ce1f7718a321b1fc350bcccb72274833bcd0ad31",
+      "license": "MIT",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationsDir": "drizzle",
+      "migrationCount": 1,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "PASS",
+        "expectedRules": [],
+        "notes": "Migration Drizzle v1 thuần chỉ tạo bảng mới; quét Squawk v2.75.0 trả đúng 0 cảnh báo tổng thể ([])."
+      }
+    },
+    {
+      "id": "oss-p1-18",
+      "repo": "hexlet-boilerplates/fastify-nodejs-application",
+      "repoUrl": "https://github.com/hexlet-boilerplates/fastify-nodejs-application",
+      "commitSha": "e7074fec67f4090bd8e251692d42ef7c046da0f2",
+      "license": "MIT",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationsDir": "drizzle",
+      "migrationCount": 1,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "PASS",
+        "expectedRules": [],
+        "notes": "Migration Drizzle v1 thuần chỉ chứa CREATE TABLE users; quét Squawk v2.75.0 ra 0 cảnh báo khóa bảng Họ R/Họ L và 0 lỗi RLS."
+      }
+    },
+    {
+      "id": "oss-p1-19",
+      "repo": "ScottyLabs/dalmatian",
+      "repoUrl": "https://github.com/ScottyLabs/dalmatian",
+      "commitSha": "da17fe4e063ab71d20a703f8f0c57520ce30eb1f",
+      "license": "Apache-2.0",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationsDir": "drizzle",
+      "migrationCount": 2,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "20261209201740_add_redirect_logging_channel/migration.sql",
+            "minCount": 1,
+            "note": "ALTER TABLE redirection_instances ADD COLUMN trên bảng hiện hữu thiếu SET lock_timeout (Họ L luôn bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại da17fe4e06 bằng Squawk v2.75.0: phát hiện NG-DB-SQK-L01 trên 20261209201740_add_redirect_logging_channel/migration.sql (Họ L giữ nguyên mức chặn theo SPEC-014/BR-035)."
+      }
+    },
+    {
+      "id": "oss-p1-20",
+      "repo": "atahanyorganci/nix-casks",
+      "repoUrl": "https://github.com/atahanyorganci/nix-casks",
+      "commitSha": "b7fecb4dd490bdcd7be02bd913ac685a1bda305e",
+      "license": "MIT",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationsDir": "drizzle",
+      "migrationCount": 2,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "20260116161032_index/migration.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "20260116161032_index/migration.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit b7fecb4dd4 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01."
+      }
+    },
+    {
+      "id": "oss-p1-21",
+      "repo": "placard-app/core",
+      "repoUrl": "https://github.com/placard-app/core",
+      "commitSha": "40e9d1f557063bab8d275c194d7f8a745e604f29",
+      "license": "AGPL-3.0",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationsDir": "apps/server/drizzle",
+      "migrationCount": 21,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "20261026201956_auth_and_settings/migration.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "20261026201956_auth_and_settings/migration.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "20261026201956_auth_and_settings/migration.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 40e9d1f557 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02."
+      }
+    },
+    {
+      "id": "oss-p1-22",
+      "repo": "Leni-Vienne/urbanist-map",
+      "repoUrl": "https://github.com/Leni-Vienne/urbanist-map",
+      "commitSha": "c60a86b113503f6c3e2c96d80a6098ee3f4384d5",
+      "license": "AGPL-3.0",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationsDir": "back/drizzle",
+      "migrationCount": 63,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "20250518151818_chief_jasper_sitwell/migration.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "20250518151818_chief_jasper_sitwell/migration.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R05",
+            "file": "20250608181114_clammy_leper_queen/migration.sql",
+            "minCount": 1,
+            "note": "DROP INDEX thiếu CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R06",
+            "file": "20250726090904_long_skreet/migration.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT UNIQUE trực tiếp không qua chỉ mục CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "20250518151818_chief_jasper_sitwell/migration.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit c60a86b113 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R05, NG-DB-SQK-R06."
+      }
+    },
+    {
+      "id": "oss-p1-23",
+      "repo": "NitroRCr/nyaai",
+      "repoUrl": "https://github.com/NitroRCr/nyaai",
+      "commitSha": "46f818ef142fcb23d513c69c058300a3444eb404",
+      "license": "Apache-2.0",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationsDir": "drizzle",
+      "migrationCount": 6,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "20260317054550_public_demogoblin/migration.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "20260317054550_public_demogoblin/migration.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R06",
+            "file": "20260716233024_unique_member_workspace/migration.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT UNIQUE trực tiếp không qua chỉ mục CONCURRENTLY"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "20260317054607_create_trigger/migration.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 46f818ef14 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R06. Lưu ý SPEC-014: rule Họ R nằm trên tệp khởi tạo ở mức advisory/info, kết cục FAIL bảo đảm từ Họ L (NG-DB-SQK-L01) hoặc tệp 0001+."
+      }
+    },
+    {
+      "id": "oss-p1-24",
+      "repo": "NathanBrodin/Chat",
+      "repoUrl": "https://github.com/NathanBrodin/Chat",
+      "commitSha": "248c6364ff5377cabeafb3a689f52052e9394e9c",
+      "license": "MIT",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationsDir": "drizzle",
+      "migrationCount": 4,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "20261023114425_dear_pixie/migration.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "20261023114425_dear_pixie/migration.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-DRZ-005",
+            "file": "20261028141046_confused_bucky/migration.sql",
+            "minCount": 1,
+            "note": "DROP TABLE cần kiểm tra tham chiếu tĩnh và tách 2 pha"
+          },
+          {
+            "ruleId": "NG-DB-DRZ-005",
+            "file": "20261030075628_rename_conversation_usage_to_metadata/migration.sql",
+            "minCount": 1,
+            "note": "RENAME COLUMN cần kiểm tra tham chiếu tĩnh và tách 2 pha"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "20261028141046_confused_bucky/migration.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit 248c6364ff bằng Squawk v2.75.0; phát hiện NG-DB-DRZ-005, NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02. Lưu ý SPEC-014: rule Họ R nằm trên tệp khởi tạo ở mức advisory/info, kết cục FAIL bảo đảm từ Họ L (NG-DB-SQK-L01) hoặc tệp 0001+."
+      }
+    },
+    {
+      "id": "oss-p1-25",
+      "repo": "maniculehq/margin",
+      "repoUrl": "https://github.com/maniculehq/margin",
+      "commitSha": "d3fa554698adf5d1391a575241d4b51f07135f23",
+      "license": "Apache-2.0",
+      "ormProfile": "drizzle-dag-v1",
+      "migrationsDir": "drizzle",
+      "migrationCount": 5,
+      "rlsProfile": "off",
+      "syntheticInternal": false,
+      "groundTruth": {
+        "expectedOutcome": "FAIL",
+        "expectedRules": [
+          {
+            "ruleId": "NG-DB-SQK-R01",
+            "file": "20261012215425_initial/migration.sql",
+            "minCount": 1,
+            "note": "CREATE INDEX thiếu CONCURRENTLY (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R02",
+            "file": "20261012215425_initial/migration.sql",
+            "minCount": 1,
+            "note": "ADD CONSTRAINT FOREIGN KEY thiếu NOT VALID (tệp khởi tạo: theo SPEC-014 Họ R trên bảng tạo mới cùng tệp ở mức advisory/info; FAIL đến từ NG-DB-SQK-L01 hoặc tệp 0001+)"
+          },
+          {
+            "ruleId": "NG-DB-SQK-R03",
+            "file": "20261208072808_published_at/migration.sql",
+            "minCount": 1,
+            "note": "SET NOT NULL hoặc thêm cột NOT NULL trên bảng hiện hữu"
+          },
+          {
+            "ruleId": "NG-DB-SQK-L01",
+            "file": "20261031082220_answer_id/migration.sql",
+            "minCount": 1,
+            "note": "Thiếu SET lock_timeout trước câu lệnh DDL khóa bảng (Họ L luôn giữ mức bảo thủ theo SPEC-014/BR-035)"
+          }
+        ],
+        "notes": "Quét SQL thực tế tại commit d3fa554698 bằng Squawk v2.75.0; phát hiện NG-DB-SQK-L01, NG-DB-SQK-R01, NG-DB-SQK-R02, NG-DB-SQK-R03. Lưu ý SPEC-014: rule Họ R nằm trên tệp khởi tạo ở mức advisory/info, kết cục FAIL bảo đảm từ Họ L (NG-DB-SQK-L01) hoặc tệp 0001+."
+      }
+    }
+  ]
+}
