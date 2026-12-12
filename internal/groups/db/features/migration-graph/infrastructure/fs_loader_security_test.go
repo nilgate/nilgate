@@ -58,8 +58,42 @@ func TestIntegration_TC018_UnsupportedMetadataAndV1Detection(t *testing.T) {
 		}
 
 		out := application.NewVerifyMigrationGraph(loader).Execute(context.Background(), application.VerifyGraphInput{MigrationsDir: "drizzle"})
-		if !out.Incomplete || out.ResolvedProfile != domain.ProfileDrizzleDAGV1 {
-			t.Fatalf("E1 gặp v1 phải fail-closed INCOMPLETE: %+v", out)
+		if out.Incomplete || !out.GraphResult.Valid || out.ResolvedProfile != domain.ProfileDrizzleDAGV1 {
+			t.Fatalf("drizzle-dag-v1 hợp lệ phải PASS không INCOMPLETE: %+v", out)
+		}
+	})
+}
+
+func TestIntegration_DAGV1GitMergeBranch(t *testing.T) {
+	t.Run("kho Git thật drizzle-dag-v1 có 2 nhánh baseline và nút merge PR chạy xanh qua FSRepoLoader", func(t *testing.T) {
+		repoDir := initGitRepo(t)
+		writeRepoFile(t, repoDir, "drizzle/20260401_root/migration.sql", "CREATE TABLE accounts (id int4 PRIMARY KEY);\n")
+		writeRepoFile(t, repoDir, "drizzle/20260401_root/snapshot.json", `{"id":"v1-root","prevIds":["00000000-0000-0000-0000-000000000000"],"version":"8","dialect":"postgresql"}`)
+		writeRepoFile(t, repoDir, "drizzle/20260402_a/migration.sql", "CREATE TABLE payments (id int4 PRIMARY KEY);\n")
+		writeRepoFile(t, repoDir, "drizzle/20260402_a/snapshot.json", `{"id":"v1-a","prevIds":["v1-root"],"version":"8","dialect":"postgresql"}`)
+		writeRepoFile(t, repoDir, "drizzle/20260403_b/migration.sql", "CREATE TABLE invoices (id int4 PRIMARY KEY);\n")
+		writeRepoFile(t, repoDir, "drizzle/20260403_b/snapshot.json", `{"id":"v1-b","prevIds":["v1-root"],"version":"8","dialect":"postgresql"}`)
+		runGit(t, repoDir, "add", ".")
+		runGit(t, repoDir, "commit", "-m", "baseline v1 two branches")
+
+		writeRepoFile(t, repoDir, "drizzle/20260410_merge/migration.sql", "CREATE TABLE checkout_links (id int4 PRIMARY KEY);\n")
+		writeRepoFile(t, repoDir, "drizzle/20260410_merge/snapshot.json", `{"id":"v1-merge","prevIds":["v1-a","v1-b"],"version":"8","dialect":"postgresql"}`)
+
+		out := application.NewVerifyMigrationGraph(NewFSRepoLoader(repoDir, "")).Execute(
+			context.Background(),
+			application.VerifyGraphInput{
+				MigrationsDir: "drizzle", BaseRef: "main", HasDiffScope: true,
+				Changes: []domain.HistoryFileChange{
+					{Op: domain.ChangeAdded, Path: "drizzle/20260410_merge/migration.sql"},
+					{Op: domain.ChangeAdded, Path: "drizzle/20260410_merge/snapshot.json"},
+				},
+			},
+		)
+		if out.Incomplete || !out.GraphResult.Valid || out.ResolvedProfile != domain.ProfileDrizzleDAGV1 || len(out.GraphResult.Ordered) != 4 {
+			t.Fatalf("merge v1 trên kho Git thật phải PASS 4 nút: %+v", out)
+		}
+		if len(out.HistoryViolations) != 0 || len(out.DDLScanTargets) != 1 || out.DDLScanTargets[0] != "drizzle/20260410_merge/migration.sql" {
+			t.Fatalf("lịch sử hoặc tập quét DDL PR trên kho Git v1 không khớp: hist=%+v targets=%v", out.HistoryViolations, out.DDLScanTargets)
 		}
 	})
 }
