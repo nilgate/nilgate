@@ -20,51 +20,6 @@ type drizzleSnapshotJSON struct {
 	Dialect string   `json:"dialect"`
 }
 
-func loadWithoutJournal(
-	ctx context.Context,
-	reader treeReader,
-	migDir string,
-	migFiles []string,
-) (application.SnapshotLoadResult, error) {
-	v1Snaps := findV1SnapshotFiles(migDir, migFiles)
-	if len(v1Snaps) > 0 {
-		for _, snapPath := range v1Snaps {
-			_, _, diag, err := readAndValidateSnapshot(ctx, reader, snapPath, true)
-			if err != nil {
-				return application.SnapshotLoadResult{}, err
-			}
-			if diag != nil {
-				return application.SnapshotLoadResult{
-					Exists: true, DetectedProfile: domain.ProfileDrizzleDAGV1, UnsupportedMetadata: diag,
-				}, nil
-			}
-		}
-		return application.SnapshotLoadResult{
-			Exists:          true,
-			DetectedProfile: domain.ProfileDrizzleDAGV1,
-			Graph:           domain.MigrationGraph{Profile: domain.ProfileDrizzleDAGV1},
-		}, nil
-	}
-	orphans, extraNodes, diag, err := collectUnreferencedV0(ctx, reader, migDir, migFiles, map[string]bool{})
-	if err != nil {
-		return application.SnapshotLoadResult{}, err
-	}
-	if diag != nil {
-		return application.SnapshotLoadResult{
-			Exists: true, DetectedProfile: domain.ProfileDrizzleJournalV0, UnsupportedMetadata: diag,
-		}, nil
-	}
-	return application.SnapshotLoadResult{
-		Exists:          true,
-		DetectedProfile: domain.ProfileDrizzleJournalV0,
-		Graph: domain.MigrationGraph{
-			Profile:     domain.ProfileDrizzleJournalV0,
-			Artifacts:   extraNodes,
-			OrphanFiles: orphans,
-		},
-	}, nil
-}
-
 func findV1SnapshotFiles(migDir string, migFiles []string) []string {
 	prefix := migDir + "/"
 	var out []string
@@ -85,7 +40,7 @@ func readAndValidateSnapshot(
 	ctx context.Context,
 	reader treeReader,
 	snapPath string,
-	allowV1 bool,
+	requireV1 bool,
 ) (drizzleSnapshotJSON, []byte, *application.MetadataDiagnostic, error) {
 	raw, err := reader.ReadFile(ctx, snapPath)
 	if err != nil {
@@ -97,25 +52,46 @@ func readAndValidateSnapshot(
 			Kind: application.ReasonInvalidJSON, File: snapPath,
 		}, nil
 	}
-	if !isSupportedSnapshotVersion(snap.Version, allowV1) || (snap.Dialect != "" && snap.Dialect != "postgresql") {
+	version := strings.TrimSpace(snap.Version)
+	if !isSupportedSnapshotVersion(version, requireV1) {
 		return drizzleSnapshotJSON{}, nil, &application.MetadataDiagnostic{
 			Kind:    application.ReasonUnsupportedSnapshotVersion,
 			File:    snapPath,
-			Version: cleanShortToken(snap.Version),
+			Version: cleanShortToken(version),
+		}, nil
+	}
+	dialect := strings.TrimSpace(snap.Dialect)
+	if !isSupportedSnapshotDialect(dialect, requireV1) {
+		token := cleanShortToken(dialect)
+		if token == "" {
+			token = "missing-dialect"
+		}
+		return drizzleSnapshotJSON{}, nil, &application.MetadataDiagnostic{
+			Kind:    application.ReasonUnsupportedSnapshotVersion,
+			File:    snapPath,
+			Version: token,
 		}, nil
 	}
 	return snap, raw, nil, nil
 }
 
-func isSupportedSnapshotVersion(version string, allowV1 bool) bool {
-	switch strings.TrimSpace(version) {
+func isSupportedSnapshotVersion(version string, requireV1 bool) bool {
+	if requireV1 {
+		return version == "8"
+	}
+	switch version {
 	case "5", "6", "7":
 		return true
-	case "8":
-		return allowV1
 	default:
 		return false
 	}
+}
+
+func isSupportedSnapshotDialect(dialect string, requireV1 bool) bool {
+	if requireV1 {
+		return dialect == "postgresql"
+	}
+	return dialect == "" || dialect == "postgresql"
 }
 
 func extractSnapshotPrevIDs(snap drizzleSnapshotJSON) []string {
