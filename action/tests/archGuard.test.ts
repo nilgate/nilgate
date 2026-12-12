@@ -128,7 +128,7 @@ describe('TC-055: Kiểm chứng hàng rào kiến trúc 4 tầng và trần kí
   });
 
   const findErrors = (suffix: string): EslintMessage[] => {
-    const entry = results.find((item) => item.filePath.endsWith(suffix));
+    const entry = results.find((item) => item.filePath.replaceAll('\\', '/').endsWith(suffix));
     expect(entry, `không thấy kết quả lint cho ${suffix}`).toBeDefined();
     return (entry?.messages ?? []).filter((m) => m.severity === 2);
   };
