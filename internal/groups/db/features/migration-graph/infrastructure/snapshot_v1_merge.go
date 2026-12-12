@@ -28,8 +28,9 @@ func RebuildV1States(graph domain.MigrationGraph, rawSnapshots map[string][]byte
 		return RebuiltV1Result{GraphResult: gr}
 	}
 	statesByNode := make(map[string]RebuiltV1Snapshot, len(gr.Ordered))
+	parentStatesByNode := make(map[string]RebuiltV1Snapshot, len(gr.Ordered))
 	if len(gr.Ordered) == 0 {
-		return RebuiltV1Result{GraphResult: gr, StatesByNode: statesByNode}
+		return RebuiltV1Result{GraphResult: gr, StatesByNode: statesByNode, ParentStatesByNode: parentStatesByNode}
 	}
 
 	ancIdx := newDAGAncestorIndex(gr.Ordered)
@@ -43,16 +44,23 @@ func RebuildV1States(graph domain.MigrationGraph, rawSnapshots map[string][]byte
 		if !ok {
 			return invalidRebuildResult(gr, node.SnapshotPath)
 		}
-		entities, ok := resolveNodeEntitiesV1(parents, payload, statesByNode, ancIdx)
+		entities, parentSnap, shareParentWithSelf, ok := resolveNodeEntitiesV1(node, parents, payload, statesByNode, ancIdx)
 		if !ok {
 			return invalidRebuildResult(gr, node.SnapshotPath)
 		}
-		statesByNode[node.ID] = buildRebuiltSnapshot(node.ID, node.Tag, entities)
+		curSnap := buildRebuiltSnapshot(node.ID, node.Tag, entities)
+		statesByNode[node.ID] = curSnap
+		if shareParentWithSelf {
+			parentStatesByNode[node.ID] = curSnap
+		} else {
+			parentStatesByNode[node.ID] = parentSnap
+		}
 	}
 
 	headState, hasSingleHead := resolveSingleHeadV1(gr.Ordered, hasChild, statesByNode)
 	return RebuiltV1Result{
-		GraphResult: gr, StatesByNode: statesByNode, HeadState: headState, HasSingleHead: hasSingleHead,
+		GraphResult: gr, StatesByNode: statesByNode, ParentStatesByNode: parentStatesByNode,
+		HeadState: headState, HasSingleHead: hasSingleHead,
 	}
 }
 
@@ -101,12 +109,28 @@ func (a *dagAncestorIndex) findNearestLCA(parents []string) (string, bool) {
 	return "", false
 }
 
-func resolveNodeEntitiesV1(parents []string, payload parsedV1Payload, statesByNode map[string]RebuiltV1Snapshot, ancIdx *dagAncestorIndex) (map[string]DrizzleV1Entity, bool) {
+func resolveNodeEntitiesV1(node domain.MigrationArtifact, parents []string, payload parsedV1Payload, statesByNode map[string]RebuiltV1Snapshot, ancIdx *dagAncestorIndex) (map[string]DrizzleV1Entity, RebuiltV1Snapshot, bool, bool) {
+	var parentSnap RebuiltV1Snapshot
+	if len(parents) == 1 {
+		parentSnap = statesByNode[parents[0]]
+	}
 	if payload.hasDDL && !payload.hasDelta {
-		return maps.Clone(payload.ddl), true
+		if len(parents) >= 2 {
+			if lcaID, ok := ancIdx.findNearestLCA(parents); ok {
+				overrides := make(map[string]bool, len(payload.ddl))
+				for k := range payload.ddl {
+					overrides[k] = true
+				}
+				if merged, ok := mergeParentEntities(parents, statesByNode[lcaID].Entities, statesByNode, overrides); ok {
+					parentSnap = buildRebuiltSnapshot(node.ID, node.Tag, merged)
+				}
+			}
+		}
+		return maps.Clone(payload.ddl), parentSnap, false, true
 	}
 
 	var entities map[string]DrizzleV1Entity
+	shareParent := false
 	switch len(parents) {
 	case 0:
 		if payload.hasDDL {
@@ -115,24 +139,27 @@ func resolveNodeEntitiesV1(parents []string, payload parsedV1Payload, statesByNo
 			entities = make(map[string]DrizzleV1Entity)
 		}
 	case 1:
-		entities = maps.Clone(statesByNode[parents[0]].Entities)
+		entities = maps.Clone(parentSnap.Entities)
 	default:
 		lcaID, ok := ancIdx.findNearestLCA(parents)
 		if !ok {
-			return nil, false
+			return nil, RebuiltV1Snapshot{}, false, false
 		}
-		overrideKeys := collectDeltaOverrideKeys(payload.delta)
-		merged, ok := mergeParentEntities(parents, statesByNode[lcaID].Entities, statesByNode, overrideKeys)
+		merged, ok := mergeParentEntities(parents, statesByNode[lcaID].Entities, statesByNode, collectDeltaOverrideKeys(payload.delta))
 		if !ok {
-			return nil, false
+			return nil, RebuiltV1Snapshot{}, false, false
+		}
+		if payload.hasDelta {
+			parentSnap = buildRebuiltSnapshot(node.ID, node.Tag, maps.Clone(merged))
+		} else {
+			shareParent = true
 		}
 		entities = merged
 	}
-
 	if payload.hasDelta {
 		applyV1Delta(entities, payload.delta)
 	}
-	return entities, true
+	return entities, parentSnap, shareParent, true
 }
 
 func mergeParentEntities(parents []string, base map[string]DrizzleV1Entity, statesByNode map[string]RebuiltV1Snapshot, overrideKeys map[string]bool) (map[string]DrizzleV1Entity, bool) {
@@ -215,17 +242,4 @@ func applyV1Delta(entities map[string]DrizzleV1Entity, delta DrizzleV1Delta) {
 	for _, up := range delta.Upserts {
 		entities[up.Key] = up
 	}
-}
-
-func resolveSingleHeadV1(ordered []domain.MigrationArtifact, hasChild map[string]bool, statesByNode map[string]RebuiltV1Snapshot) (RebuiltV1Snapshot, bool) {
-	var leaves []string
-	for _, n := range ordered {
-		if !hasChild[n.ID] {
-			leaves = append(leaves, n.ID)
-		}
-	}
-	if len(leaves) != 1 {
-		return RebuiltV1Snapshot{}, false
-	}
-	return statesByNode[leaves[0]], true
 }

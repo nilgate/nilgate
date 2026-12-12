@@ -43,11 +43,12 @@ type RebuiltV1Snapshot struct {
 
 // RebuiltV1Result tổng hợp kết quả kiểm tra đồ thị và trạng thái lược đồ đã tái dựng cho hồ sơ drizzle-dag-v1.
 type RebuiltV1Result struct {
-	GraphResult   domain.GraphVerifyResult
-	StatesByNode  map[string]RebuiltV1Snapshot
-	HeadState     RebuiltV1Snapshot
-	HasSingleHead bool
-	Unsupported   *application.MetadataDiagnostic
+	GraphResult        domain.GraphVerifyResult
+	StatesByNode       map[string]RebuiltV1Snapshot
+	ParentStatesByNode map[string]RebuiltV1Snapshot
+	HeadState          RebuiltV1Snapshot
+	HasSingleHead      bool
+	Unsupported        *application.MetadataDiagnostic
 }
 
 type v1DirEntry struct {
@@ -195,4 +196,17 @@ func buildRebuiltSnapshot(nodeID, tag string, entities map[string]DrizzleV1Entit
 	}
 	slices.Sort(keys)
 	return RebuiltV1Snapshot{NodeID: nodeID, Tag: tag, Entities: entities, OrderedKeys: keys}
+}
+
+func resolveSingleHeadV1(ordered []domain.MigrationArtifact, hasChild map[string]bool, statesByNode map[string]RebuiltV1Snapshot) (RebuiltV1Snapshot, bool) {
+	var leaves []string
+	for _, n := range ordered {
+		if !hasChild[n.ID] {
+			leaves = append(leaves, n.ID)
+		}
+	}
+	if len(leaves) != 1 {
+		return RebuiltV1Snapshot{}, false
+	}
+	return statesByNode[leaves[0]], true
 }

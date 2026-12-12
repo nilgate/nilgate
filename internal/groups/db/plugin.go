@@ -21,6 +21,7 @@ import (
 	"github.com/nilgate/nilgate/internal/groups/db/features/migration-graph/domain"
 	"github.com/nilgate/nilgate/internal/groups/db/features/migration-graph/infrastructure"
 	"github.com/nilgate/nilgate/internal/groups/db/features/migration-graph/presentation"
+	"github.com/nilgate/nilgate/internal/report"
 )
 
 // Plugin kết nối phân hệ kiểm chứng CSDL (dlatch) vào Core Gate Engine.
@@ -63,11 +64,31 @@ func (p *Plugin) Run(ctx context.Context, req engine.RunRequest) engine.GroupRes
 	})
 
 	mapped := presentation.MapVerifyOutput(ctx, req.WorkDir, req.Lang, verifyOut)
+	driftMapped := runNetStateDrift(ctx, req.WorkDir, req.Lang, dbPolicy.OutOfBandDir, verifyOut, mapped.Incomplete)
+
+	findings := make([]report.Finding, 0, len(mapped.Findings)+len(driftMapped.Findings))
+	findings = append(findings, mapped.Findings...)
+	findings = append(findings, driftMapped.Findings...)
+
+	incomplete := mapped.Incomplete || driftMapped.Incomplete
+	reason := mergeIncompleteReasons(mapped.IncompleteReason, driftMapped.IncompleteReason)
 	return engine.GroupResult{
 		Group:            p.Name(),
-		Findings:         mapped.Findings,
-		Incomplete:       mapped.Incomplete,
-		IncompleteReason: mapped.IncompleteReason,
+		Findings:         findings,
+		CoverageGaps:     driftMapped.CoverageGaps,
+		Incomplete:       incomplete,
+		IncompleteReason: reason,
+	}
+}
+
+func mergeIncompleteReasons(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	default:
+		return a + "; " + b
 	}
 }
 
