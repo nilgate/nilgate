@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -60,7 +61,7 @@ func TestGoreleaserAndStaticAlpineContract(t *testing.T) {
 		if err != nil {
 			t.Fatalf("thiếu scripts/verify_static_alpine.sh: %v", err)
 		}
-		if info.Mode()&0o111 == 0 {
+		if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
 			t.Fatalf("scripts/verify_static_alpine.sh phải có quyền thực thi (+x), mode=%v", info.Mode())
 		}
 		if out, err := exec.Command("bash", "-n", scriptPath).CombinedOutput(); err != nil {
