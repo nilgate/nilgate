@@ -169,3 +169,72 @@ func TestDrizzleSnapshotMapper_V5CompatAndFailClosedBR012(t *testing.T) {
 		assertErrKind(errJSON, ErrSnapshotInvalidJSON)
 	})
 }
+
+const ossDrizzleSQLFixture = `
+CREATE TYPE "public"."OrderStatus" AS ENUM('draft', 'paid');
+CREATE TABLE "public"."orders" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"status" "public"."OrderStatus" DEFAULT 'draft'::"public"."OrderStatus" NOT NULL,
+	"tags" text[] DEFAULT ARRAY['a', 'b']::text[] NOT NULL,
+	"empty_tags" text[] DEFAULT ARRAY[]::text[] NOT NULL,
+	"meta" jsonb DEFAULT '{"b": 2, "a": 1}'::jsonb NOT NULL,
+	"items" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"retries" integer DEFAULT (-1) NOT NULL,
+	"amount" numeric(10, 2) DEFAULT '0.00'::numeric(10, 2) NOT NULL,
+	"created_at" timestamptz DEFAULT transaction_timestamp() NOT NULL
+);`
+
+const ossDrizzleSnapFixture = `{
+	"version": "7", "dialect": "postgresql",
+	"enums": {"public.OrderStatus": {"name": "OrderStatus", "schema": "public", "values": ["draft", "paid"]}},
+	"tables": {
+		"public.orders": {
+			"name": "orders", "schema": "public",
+			"columns": {
+				"id": {"name": "id", "type": "serial", "primaryKey": true, "notNull": true},
+				"status": {"name": "status", "type": "OrderStatus", "typeSchema": "public", "notNull": true, "default": "'draft'"},
+				"tags": {"name": "tags", "type": "text[]", "notNull": true, "default": "'{\"a\",\"b\"}'"},
+				"empty_tags": {"name": "empty_tags", "type": "text[]", "notNull": true, "default": "'{}'"},
+				"meta": {"name": "meta", "type": "jsonb", "notNull": true, "default": {"a": 1, "b": 2}},
+				"items": {"name": "items", "type": "jsonb", "notNull": true, "default": []},
+				"retries": {"name": "retries", "type": "integer", "notNull": true, "default": -1},
+				"amount": {"name": "amount", "type": "numeric(10, 2)", "notNull": true, "default": "0"},
+				"created_at": {"name": "created_at", "type": "timestamp with time zone", "notNull": true, "default": "now()"}
+			}
+		}
+	}
+}`
+
+func TestDrizzleSnapshotMapper_OSSRealWorldEquivalences(t *testing.T) {
+	t.Run("mẫu OSS Drizzle thật khớp 100% không báo động giả", func(t *testing.T) {
+		conv := ConvertSQLToDomainInputs(SQLSourceFile{Path: "0000_init.sql", Content: ossDrizzleSQLFixture})
+		ev, err := domain.EvaluateClassifiedStatements(domain.NewSchemaModel(), conv.Inputs)
+		if conv.ParseDiag != nil || err != nil || ev.Incomplete {
+			t.Fatalf("mẫu OSS không được lỗi hay INCOMPLETE: diag=%+v err=%v issues=%+v", conv.ParseDiag, err, ev.DynamicIssues)
+		}
+		target, err := MapDrizzleSnapshotToSchema([]byte(ossDrizzleSnapFixture), "drizzle/meta/0000_snapshot.json")
+		if err != nil {
+			t.Fatalf("map snapshot mẫu OSS thất bại: %v", err)
+		}
+		if diff := domain.ProjectAndDiff(ev.FinalState, target); !diff.Match {
+			t.Fatalf("mẫu OSS phải khớp 0 drift, nhận: %+v", diff.Items)
+		}
+	})
+
+	t.Run("giữ nguyên phát hiện sai lệch thật khi DEFAULT JSON hoặc số khác giá trị", func(t *testing.T) {
+		conv := ConvertSQLToDomainInputs(SQLSourceFile{Path: "0000_init.sql", Content: ossDrizzleSQLFixture})
+		ev, err := domain.EvaluateClassifiedStatements(domain.NewSchemaModel(), conv.Inputs)
+		if err != nil || conv.ParseDiag != nil {
+			t.Fatalf("parse/eval SQL thất bại: %v %+v", err, conv.ParseDiag)
+		}
+		driftedSnap := strings.Replace(ossDrizzleSnapFixture, `"default": -1`, `"default": 1`, 1)
+		driftedSnap = strings.Replace(driftedSnap, `"a": 1, "b": 2`, `"a": 9, "b": 2`, 1)
+		target, err := MapDrizzleSnapshotToSchema([]byte(driftedSnap), "snap.json")
+		if err != nil {
+			t.Fatalf("map snapshot thất bại: %v", err)
+		}
+		if diff := domain.ProjectAndDiff(ev.FinalState, target); diff.Match || len(diff.Items) < 2 {
+			t.Fatalf("phải bắt ít nhất 2 DriftColumnMismatch (retries & meta), nhận: %+v", diff.Items)
+		}
+	})
+}

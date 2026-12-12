@@ -31,20 +31,21 @@ func NormalizeDefaultExpr(raw string) string {
 func CanonicalizeColumnSpec(schema, table, colName, rawType string, notNull, hasDefault bool, rawDefault string) ColumnModel {
 	col := NormalizePGIdentifier(colName)
 	ti := NormalizePGType(rawType)
+	canonType := CanonicalizeColumnType(ti.CanonicalType)
 	canonDefault := ""
 	if ti.IsSerial {
 		notNull = true
 		hasDefault = true
 		canonDefault = BuildSerialDefault(schema, table, col)
 	} else if hasDefault {
-		canonDefault = NormalizeDefaultExpr(rawDefault)
-		if ti.CanonicalType == "integer" || ti.CanonicalType == "bigint" || ti.CanonicalType == "smallint" {
+		canonDefault = CanonicalizeDefaultForType(canonType, rawDefault)
+		if isIntegerType(canonType) {
 			canonDefault = normalizeNextvalDefault(schema, canonDefault)
 		}
 	}
 	return ColumnModel{
 		Name:             col,
-		CanonicalType:    ti.CanonicalType,
+		CanonicalType:    canonType,
 		NotNull:          notNull,
 		HasDefault:       hasDefault,
 		CanonicalDefault: canonDefault,

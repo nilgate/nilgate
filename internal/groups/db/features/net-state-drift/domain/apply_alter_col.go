@@ -108,9 +108,12 @@ func alterColumnType(tbl *TableModel, act AlterTableAction, line int) error {
 	if !exists {
 		return &ApplyError{Kind: ErrColumnNotFound, Line: line, Object: tbl.Name + "." + colName}
 	}
-	col.CanonicalType = NormalizePGType(act.NewType).CanonicalType
-	if col.HasDefault && col.CanonicalDefault != "" && isIntegerType(col.CanonicalType) {
-		col.CanonicalDefault = normalizeNextvalDefault(tbl.Schema, col.CanonicalDefault)
+	col.CanonicalType = CanonicalizeColumnType(act.NewType)
+	if col.HasDefault && col.CanonicalDefault != "" {
+		col.CanonicalDefault = CanonicalizeDefaultForType(col.CanonicalType, col.CanonicalDefault)
+		if isIntegerType(col.CanonicalType) {
+			col.CanonicalDefault = normalizeNextvalDefault(tbl.Schema, col.CanonicalDefault)
+		}
 	}
 	return nil
 }
@@ -128,7 +131,7 @@ func alterColumnNullOrDefault(tbl *TableModel, act AlterTableAction, line int) e
 		col.NotNull = false
 	case AlterSetDefault:
 		col.HasDefault = true
-		col.CanonicalDefault = NormalizeDefaultExpr(act.RawDefault)
+		col.CanonicalDefault = CanonicalizeDefaultForType(col.CanonicalType, act.RawDefault)
 		if isIntegerType(col.CanonicalType) {
 			col.CanonicalDefault = normalizeNextvalDefault(tbl.Schema, col.CanonicalDefault)
 		}

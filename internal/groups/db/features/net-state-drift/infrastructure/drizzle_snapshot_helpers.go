@@ -73,6 +73,12 @@ func decodeSnapshotDefault(raw json.RawMessage) (bool, string, error) {
 			return true, "true", nil
 		}
 		return true, "false", nil
+	case []any, map[string]any:
+		encoded, err := json.Marshal(v)
+		if err != nil {
+			return false, "", err
+		}
+		return true, "'" + strings.ReplaceAll(string(encoded), "'", "''") + "'", nil
 	default:
 		return false, "", fmt.Errorf("unsupported default json type")
 	}

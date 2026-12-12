@@ -145,6 +145,10 @@ func renderSQLValueFunction(svf *pg_query.SQLValueFunction) string {
 		return "CURRENT_DATE"
 	case pg_query.SQLValueFunctionOp_SVFOP_CURRENT_TIME, pg_query.SQLValueFunctionOp_SVFOP_CURRENT_TIME_N:
 		return "CURRENT_TIME"
+	case pg_query.SQLValueFunctionOp_SVFOP_LOCALTIME, pg_query.SQLValueFunctionOp_SVFOP_LOCALTIME_N:
+		return "LOCALTIME"
+	case pg_query.SQLValueFunctionOp_SVFOP_LOCALTIMESTAMP, pg_query.SQLValueFunctionOp_SVFOP_LOCALTIMESTAMP_N:
+		return "LOCALTIMESTAMP"
 	case pg_query.SQLValueFunctionOp_SVFOP_CURRENT_USER, pg_query.SQLValueFunctionOp_SVFOP_USER:
 		return "CURRENT_USER"
 	case pg_query.SQLValueFunctionOp_SVFOP_CURRENT_SCHEMA:
