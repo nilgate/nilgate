@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nilgate.ap.vn/schemas/subset-policy.v0.1.0.schema.json",
+  "title": "SubsetPolicy v0.1.0",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "policyName",
+    "status",
+    "keyId",
+    "emailDomain",
+    "budget",
+    "seeds",
+    "tables"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "0.1.0" },
+    "policyName": { "type": "string", "minLength": 1 },
+    "status": { "type": "string", "enum": ["draft", "confirmed"] },
+    "keyId": { "type": "string", "minLength": 1 },
+    "emailDomain": { "type": "string", "pattern": "^(\\.invalid|[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\\.invalid)$" },
+    "budget": { "$ref": "#/$defs/budget" },
+    "seeds": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/seed" }
+    },
+    "tables": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/tablePolicy" }
+    }
+  },
+  "$defs": {
+    "budget": {
+      "type": "object",
+      "required": ["maxRows", "maxBytes", "timeoutSeconds"],
+      "additionalProperties": false,
+      "properties": {
+        "maxRows": { "type": "integer", "minimum": 1 },
+        "maxBytes": { "type": "integer", "minimum": 1 },
+        "timeoutSeconds": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "seed": {
+      "type": "object",
+      "required": ["table", "whereClause", "limit"],
+      "additionalProperties": false,
+      "properties": {
+        "table": { "type": "string", "minLength": 1 },
+        "whereClause": { "type": "string" },
+        "limit": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "tablePolicy": {
+      "type": "object",
+      "required": ["columns"],
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/columnClassification" }
+        }
+      }
+    },
+    "columnClassification": {
+      "type": "object",
+      "required": ["classification"],
+      "additionalProperties": false,
+      "properties": {
+        "classification": {
+          "type": "string",
+          "enum": ["keep", "pseudonymize", "redact_const", "synthetic"]
+        },
+        "transformer": {
+          "type": "string",
+          "enum": ["email_det", "vn_phone10_det", "vn_cccd12_det", "person_name_det", "uuid_det"]
+        },
+        "constValue": { "type": "string" }
+      }
+    }
+  }
+}

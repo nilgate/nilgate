@@ -1,6 +1,16 @@
-# Build outputs
+# Build outputs & local subtool cache
 /dist/
 /bin/
+.bin/
+.cache/
+.local-secrets/
+.env
+node_modules/
+.husky/_/
+.yarn/*
+action/dist/
+action/coverage/
+action/.yarn/*
 *.exe
 *.test
 *.out

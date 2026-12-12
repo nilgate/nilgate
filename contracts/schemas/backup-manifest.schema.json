@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nilgate.ap.vn/schemas/backup-manifest.v0.1.0.schema.json",
+  "title": "BackupManifest v0.1.0",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "archiveSha256",
+    "format",
+    "pgMajor",
+    "createdAt",
+    "allowedExtensions",
+    "expectedTableCount",
+    "tables",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "0.1.0" },
+    "archiveSha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "format": { "type": "string", "const": "pg_dump_custom" },
+    "pgMajor": { "type": "integer", "minimum": 14, "maximum": 18 },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "allowedExtensions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "expectedTableCount": { "type": "integer", "minimum": 0 },
+    "tables": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/tableExpectation" }
+    },
+    "signature": { "$ref": "#/$defs/ed25519Signature" }
+  },
+  "$defs": {
+    "tableExpectation": {
+      "type": "object",
+      "required": ["schema", "name", "expectedRows"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "expectedRows": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ed25519Signature": {
+      "type": "object",
+      "required": ["keyId", "algorithm", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "keyId": { "type": "string", "minLength": 1 },
+        "algorithm": { "type": "string", "const": "ed25519" },
+        "value": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

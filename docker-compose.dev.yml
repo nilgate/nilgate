@@ -1,0 +1,36 @@
+# Môi trường PostgreSQL phát triển cục bộ độc lập cho dlatch (10-setup-and-ops-guide §2–3).
+# Cấm đổi tên thành docker-compose.override.yml; luôn chạy kèm --project-directory .
+# Khởi chạy: docker compose -f docker-compose.dev.yml --project-directory . up -d
+# Dọn sạch:  docker compose -f docker-compose.dev.yml --project-directory . down --remove-orphans -v
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "127.0.0.1:${DLATCH_DEV_PG_PORT:-5432}:5432"
+    security_opt:
+      - "no-new-privileges:true"
+    mem_limit: 1g
+    cpus: 1.0
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dlatch_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dlatch_dev_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-dlatch_dev}
+      TZ: Asia/Ho_Chi_Minh
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-dlatch_dev} -d $${POSTGRES_DB:-dlatch_dev}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - dlatch_dev_pgdata:/var/lib/postgresql/data
+    networks:
+      - dlatch_dev_net
+
+networks:
+  dlatch_dev_net:
+    driver: bridge
+    internal: false
+
+volumes:
+  dlatch_dev_pgdata:

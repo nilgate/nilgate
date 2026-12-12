@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nilgate.ap.vn/schemas/catalog-snapshot.v0.1.0.schema.json",
+  "title": "CatalogSnapshot v0.1.0",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "generatedAt",
+    "maxAgeSeconds",
+    "environment",
+    "databaseHash",
+    "relations",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "0.1.0" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "maxAgeSeconds": { "type": "integer", "minimum": 0 },
+    "environment": { "type": "string", "minLength": 1 },
+    "databaseHash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "relations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/relation" }
+    },
+    "signature": { "$ref": "#/$defs/ed25519Signature" }
+  },
+  "$defs": {
+    "relation": {
+      "type": "object",
+      "required": ["oid", "schema", "name", "kind", "reltuples", "relpages", "totalBytes"],
+      "additionalProperties": false,
+      "properties": {
+        "oid": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "schema": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["regular", "partitioned_parent", "partition_child", "inherited"]
+        },
+        "parentOid": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "reltuples": { "type": "number" },
+        "relpages": { "type": "integer", "minimum": 0 },
+        "totalBytes": { "type": "integer", "minimum": 0 },
+        "lastAnalyzeAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ed25519Signature": {
+      "type": "object",
+      "required": ["keyId", "algorithm", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "keyId": { "type": "string", "minLength": 1 },
+        "algorithm": { "type": "string", "const": "ed25519" },
+        "value": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

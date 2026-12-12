@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nilgate.ap.vn/schemas/gate-policy.v0.schema.json",
+  "title": "GatePolicy (nilgate.yaml Config.v0)",
+  "type": "object",
+  "required": ["version"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "0"
+    },
+    "lang": {
+      "type": "string",
+      "enum": ["en", "vi"]
+    },
+    "defaultMode": {
+      "type": "string",
+      "enum": ["advisory", "blocking"]
+    },
+    "diffScope": {
+      "$ref": "#/$defs/diffScopeConfig"
+    },
+    "approvers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/rulePolicy"
+      }
+    },
+    "groups": {
+      "$ref": "#/$defs/groupsConfig"
+    }
+  },
+  "$defs": {
+    "diffScopeConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "baseRef": { "type": "string" }
+      }
+    },
+    "rulePolicy": {
+      "type": "object",
+      "required": ["mode"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["advisory", "blocking", "off"]
+        }
+      }
+    },
+    "groupsConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "db": {
+          "$ref": "#/$defs/dbPolicy"
+        }
+      }
+    },
+    "dbPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ormProfile": {
+          "type": "string",
+          "enum": ["auto", "drizzle-journal-v0", "drizzle-dag-v1", "raw-sql", "prisma", "flyway"]
+        },
+        "migrationsDir": { "type": "string", "minLength": 1 },
+        "outOfBandDir": { "type": "string", "minLength": 1 },
+        "runnerWrapsInTx": { "type": "boolean" },
+        "squawk": { "$ref": "#/$defs/squawkPolicy" },
+        "rls": { "$ref": "#/$defs/rlsPolicy" },
+        "snapshot": { "$ref": "#/$defs/snapshotPolicy" }
+      }
+    },
+    "squawkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "rlsPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["auto", "on", "off"]
+        },
+        "exposedSchemas": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "publicReadTables": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "snapshotPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": { "type": "boolean" },
+        "publicKey": { "type": "string" },
+        "expectedEnvironment": { "type": "string" },
+        "expectedDatabaseHash": { "type": "string", "pattern": "^(|sha256:[0-9a-f]{64})$" },
+        "maxAgeCeilingSeconds": { "type": "integer", "minimum": 0 },
+        "maxClockSkewSeconds": { "type": "integer", "minimum": 0 },
+        "statsMaxAgeSeconds": { "type": "integer", "minimum": 0 },
+        "smallTableMaxRows": { "type": "integer", "minimum": 0 },
+        "smallTableMaxBytes": { "type": "integer", "minimum": 0 },
+        "largeTableMinRows": { "type": "integer", "minimum": 0 },
+        "largeTableMinBytes": { "type": "integer", "minimum": 0 },
+        "escalateLargeToBlocking": { "type": "boolean" }
+      }
+    }
+  }
+}

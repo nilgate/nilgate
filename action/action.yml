@@ -1,0 +1,99 @@
+name: 'nilgate db gate'
+description: 'Run PostgreSQL & Drizzle pre-release migration safety checks with PR comment and Step Summary fallback.'
+author: 'nilgate'
+
+inputs:
+  policy-base:
+    description: 'Trusted Git ref for blocking policy (anti-PR tamper).'
+    required: false
+    default: ''
+  base:
+    description: 'Git base ref for PR diff-scoped migration analysis.'
+    required: false
+    default: ''
+  snapshot-path:
+    description: 'Optional path to a signed CatalogSnapshot artifact (Stage 2+).'
+    required: false
+    default: ''
+  approvals-path:
+    description: 'Optional path to trusted suppression approvals ledger.'
+    required: false
+    default: ''
+  lang:
+    description: 'Report language (en | vi).'
+    required: false
+    default: 'en'
+  target:
+    description: 'Monorepo target key for sticky PR comment marker.'
+    required: false
+    default: 'db'
+  github-token:
+    description: 'GitHub token for PR sticky comment updates (auto-falls back to Step Summary on read-only fork PRs).'
+    required: false
+    default: ${{ github.token }}
+  working-directory:
+    description: 'Repository working directory.'
+    required: false
+    default: '.'
+  binary-path:
+    description: 'Path to nilgate CLI binary.'
+    required: false
+    default: 'nilgate'
+  squawk-cache-dir:
+    description: 'Directory caching SHA-256 pinned Squawk v2.75.0 binary.'
+    required: false
+    default: '.bin/subtools/squawk/v2.75.0'
+
+outputs:
+  channel:
+    description: 'Publish channel used (pr_comment | step_summary | step_summary_fallback).'
+    value: ${{ steps.gate.outputs.channel }}
+  exit-code:
+    description: 'Preserved nilgate exit code (0 | 1 | 2 | 3).'
+    value: ${{ steps.gate.outputs.exit-code }}
+  marker:
+    description: 'Deterministic SHA-256 sticky comment HTML marker.'
+    value: ${{ steps.gate.outputs.marker }}
+  report-json-path:
+    description: 'Path to generated EvidenceReport JSON artifact.'
+    value: ${{ steps.gate.outputs.report-json-path }}
+  report-sarif-path:
+    description: 'Path to generated OASIS SARIF 2.1.0 artifact.'
+    value: ${{ steps.gate.outputs.report-sarif-path }}
+  report-markdown-path:
+    description: 'Path to generated Markdown report artifact.'
+    value: ${{ steps.gate.outputs.report-markdown-path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Cache SHA-256 pinned Squawk subtool
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ inputs.squawk-cache-dir }}
+        key: nilgate-squawk-v2.75.0-${{ runner.os }}-${{ runner.arch }}
+
+    - name: Execute nilgate db gate and publish PR/Step Summary report
+      id: gate
+      shell: bash
+      env:
+        GITHUB_ACTION_PATH: ${{ github.action_path }}
+        INPUT_POLICY_BASE: ${{ inputs.policy-base }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_SNAPSHOT_PATH: ${{ inputs.snapshot-path }}
+        INPUT_APPROVALS_PATH: ${{ inputs.approvals-path }}
+        INPUT_LANG: ${{ inputs.lang }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_BINARY_PATH: ${{ inputs.binary-path }}
+        INPUT_SQUAWK_CACHE_DIR: ${{ inputs.squawk-cache-dir }}
+      run: |
+        set -euo pipefail
+        ENTRY="${GITHUB_ACTION_PATH}/dist/features/pr-report/presentation/index.js"
+        if [ ! -f "${ENTRY}" ]; then
+          corepack enable
+          yarn --cwd "${GITHUB_ACTION_PATH}" install --immutable
+          yarn --cwd "${GITHUB_ACTION_PATH}" build
+        fi
+        exec node "${ENTRY}"
