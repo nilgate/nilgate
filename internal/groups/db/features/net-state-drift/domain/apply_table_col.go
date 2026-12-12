@@ -52,6 +52,12 @@ func applyInPlace(stmt DDLStatement, state *SchemaModel) error {
 		return applyDropEnum(s, state)
 	case AlterEnumAddValueStmt:
 		return applyAlterEnumAddValue(s, state)
+	case CreateIndexStmt:
+		return applyCreateIndex(s, state)
+	case DropIndexStmt:
+		return applyDropIndex(s, state)
+	case RenameIndexStmt:
+		return applyRenameIndex(s, state)
 	default:
 		return &ApplyError{Kind: ErrUnsupportedDDLAction, Line: stmt.SourceLine(), Object: string(stmt.Kind())}
 	}
@@ -73,7 +79,9 @@ func applyCreateTable(st CreateTableStmt, state *SchemaModel) error {
 		}
 	}
 	for _, c := range st.Constraints {
-		applyTableConstraintSpec(tbl, c)
+		if err := applyTableConstraintSpec(tbl, c, st.Line); err != nil {
+			return err
+		}
 	}
 	state.Tables[key] = tbl
 	return nil

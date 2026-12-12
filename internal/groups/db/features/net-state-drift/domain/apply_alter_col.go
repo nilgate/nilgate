@@ -31,6 +31,8 @@ func applyAlterAction(tbl *TableModel, act AlterTableAction, line int, state *Sc
 		return alterColumnType(tbl, act, line)
 	case AlterSetNotNull, AlterDropNotNull, AlterSetDefault, AlterDropDefault:
 		return alterColumnNullOrDefault(tbl, act, line)
+	case AlterAddConstraint, AlterDropConstraint, AlterRenameConstraint:
+		return applyAlterConstraintAction(tbl, act, line, state)
 	default:
 		return &ApplyError{Kind: ErrUnsupportedDDLAction, Line: line, Object: string(act.Kind)}
 	}
@@ -134,36 +136,6 @@ func alterColumnNullOrDefault(tbl *TableModel, act AlterTableAction, line int) e
 		col.HasDefault, col.CanonicalDefault = false, ""
 	}
 	return nil
-}
-
-func applyTableConstraintSpec(tbl *TableModel, spec TableConstraintSpec) {
-	cols, name := normalizeIdentifierSlice(spec.Columns), NormalizePGIdentifier(spec.Name)
-	switch spec.Kind {
-	case ConstraintPrimaryKey:
-		if name == "" {
-			name = tbl.Name + "_pkey"
-		}
-		tbl.PrimaryKey = &PrimaryKeyModel{Name: name, Columns: cols}
-		for _, c := range cols {
-			if col, ok := tbl.Columns[c]; ok {
-				col.NotNull = true
-			}
-		}
-	case ConstraintUnique:
-		if name == "" && len(cols) > 0 {
-			name = tbl.Name + "_" + cols[0] + "_key"
-		}
-		tbl.UniqueConstraints[name] = &UniqueConstraintModel{Name: name, Columns: cols, NullsNotDistinct: spec.NullsNotDistinct}
-	case ConstraintForeignKey:
-		if name == "" && len(cols) > 0 {
-			name = tbl.Name + "_" + cols[0] + "_fkey"
-		}
-		tbl.ForeignKeys[name] = &ForeignKeyModel{
-			Name: name, Columns: cols, RefSchema: CanonicalSchemaName(spec.RefSchema),
-			RefTable: NormalizePGIdentifier(spec.RefTable), RefColumns: normalizeIdentifierSlice(spec.RefColumns),
-			OnDelete: NormalizeFKAction(spec.OnDelete), OnUpdate: NormalizeFKAction(spec.OnUpdate),
-		}
-	}
 }
 
 func pruneLocalColumnRefs(tbl *TableModel, colName string) {
