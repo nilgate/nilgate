@@ -201,7 +201,7 @@ describe('TC-013: E2E nilgate/action@v0 với binary Go thật và mock GitHub A
   beforeAll(async () => {
     const tmpRoot = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'nilgate-tc013-')));
     const repoDir = path.join(tmpRoot, 'repo');
-    const binaryPath = path.join(tmpRoot, 'nilgate');
+    const binaryPath = path.join(tmpRoot, process.platform === 'win32' ? 'nilgate.exe' : 'nilgate');
     const eventPath = path.join(tmpRoot, 'event.json');
     await fs.mkdir(repoDir, { recursive: true });
     await createSplitHeadFixtureRepo(repoDir);

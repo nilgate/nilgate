@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,14 +66,19 @@ describe('StepSummaryWriter và runAction', () => {
 describe('executeActionFromEnv: fallback GITHUB_STEP_SUMMARY và chặn thoát code-fence mã 2', () => {
   it('không lỗi khi thiếu GITHUB_STEP_SUMMARY và vô hiệu hóa ``` trong stderr lỗi mã 2', async () => {
     const tmpDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'nilgate-env-fb-')));
-    const fakeBin = path.join(tmpDir, 'fake-nilgate.mjs');
+    const fakeSrc = path.join(tmpDir, 'fake_nilgate.go');
+    const fakeBin = path.join(
+      tmpDir,
+      process.platform === 'win32' ? 'fake-nilgate.exe' : 'fake-nilgate',
+    );
     const outputFile = path.join(tmpDir, 'out.txt');
     try {
       await fs.writeFile(
-        fakeBin,
-        `#!${process.execPath}\nprocess.stderr.write('boom \`\`\`\\n<script>alert(1)</script>\\n');\nprocess.exit(2);\n`,
-        { mode: 0o755 },
+        fakeSrc,
+        'package main\nimport "os"\nfunc main() { _, _ = os.Stderr.WriteString("boom ```\\n<script>alert(1)</script>\\n"); os.Exit(2) }\n',
+        'utf8',
       );
+      execFileSync('go', ['build', '-buildvcs=false', '-o', fakeBin, fakeSrc], { cwd: tmpDir });
       const res = await executeActionFromEnv(
         {
           RUNNER_TEMP: tmpDir,

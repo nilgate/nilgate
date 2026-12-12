@@ -42,9 +42,9 @@ async function writeFixture(root: string, rel: string, content: string): Promise
 }
 
 function runEslintJson(cwd: string): EslintFileResult[] {
-  const eslintBin = path.join(ACTION_ROOT, 'node_modules', '.bin', 'eslint');
+  const eslintCliJs = path.join(ACTION_ROOT, 'node_modules', 'eslint', 'bin', 'eslint.js');
   try {
-    const out = execFileSync(eslintBin, ['--format', 'json', 'src'], {
+    const out = execFileSync(process.execPath, [eslintCliJs, '--format', 'json', 'src'], {
       cwd,
       encoding: 'utf8',
     });
@@ -61,7 +61,11 @@ function runEslintJson(cwd: string): EslintFileResult[] {
 async function createArchFixtureWorkspace(): Promise<string> {
   const rawTmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nilgate-action-tc055-'));
   const tmpDir = await fs.realpath(rawTmpDir);
-  await fs.symlink(path.join(ACTION_ROOT, 'node_modules'), path.join(tmpDir, 'node_modules'));
+  await fs.symlink(
+    path.join(ACTION_ROOT, 'node_modules'),
+    path.join(tmpDir, 'node_modules'),
+    'junction',
+  );
   await fs.copyFile(path.join(ACTION_ROOT, 'tsconfig.json'), path.join(tmpDir, 'tsconfig.json'));
   await fs.copyFile(
     path.join(ACTION_ROOT, 'eslint.config.mjs'),

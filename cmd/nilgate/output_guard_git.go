@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -93,27 +92,16 @@ func isGitTrackedPath(repoRoot, repoRel string) bool {
 	if err := cmd.Run(); err != nil {
 		return false
 	}
-	caseInsensitive := isCaseInsensitiveRepo(repoRoot)
 	for _, raw := range bytes.Split(out.Bytes(), []byte{0}) {
 		if len(raw) == 0 {
 			continue
 		}
 		tracked := filepath.ToSlash(string(raw))
-		if tracked == repoRel || (caseInsensitive && strings.EqualFold(tracked, repoRel)) {
+		if strings.EqualFold(tracked, repoRel) {
 			return true
 		}
 	}
 	return false
-}
-
-func isCaseInsensitiveRepo(repoRoot string) bool {
-	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
-		return true
-	}
-	cmd := exec.Command("git", "-C", repoRoot, "config", "--bool", "--get", "core.ignorecase")
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	return cmd.Run() == nil && strings.TrimSpace(out.String()) == "true"
 }
 
 func uniqueNonEmptyStrings(items ...string) []string {
