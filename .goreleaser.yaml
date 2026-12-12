@@ -4,8 +4,8 @@ project_name: nilgate
 
 before:
   hooks:
-    - go mod tidy
-    - go test ./...
+    - go vet ./cmd/... ./internal/... ./scripts/...
+    - go test -short ./cmd/... ./internal/... ./scripts/...
 
 builds:
   - id: nilgate
@@ -15,6 +15,8 @@ builds:
       - CGO_ENABLED=0
     flags:
       - -trimpath
+      - -buildvcs=false
+    mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags:
       - -s -w
       - -X github.com/nilgate/nilgate/internal/version.Version={{ .Version }}

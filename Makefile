@@ -21,16 +21,16 @@ bootstrap:
 
 # Biên dịch tĩnh binary nilgate cho nền tảng hiện tại
 build:
-	CGO_ENABLED=0 go build -trimpath -o ./bin/nilgate ./cmd/nilgate
+	CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o ./bin/nilgate ./cmd/nilgate
 
 # Biên dịch chéo tĩnh 5 nền tảng chuẩn (10-setup-and-ops-guide §4)
 build-all:
 	mkdir -p ./dist
-	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -o ./dist/nilgate-linux-amd64 ./cmd/nilgate
-	CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -o ./dist/nilgate-linux-arm64 ./cmd/nilgate
-	CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -trimpath -o ./dist/nilgate-darwin-amd64 ./cmd/nilgate
-	CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -o ./dist/nilgate-darwin-arm64 ./cmd/nilgate
-	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o ./dist/nilgate-windows-amd64.exe ./cmd/nilgate
+	CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags="-s -w" -o ./dist/nilgate-linux-amd64 ./cmd/nilgate
+	CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags="-s -w" -o ./dist/nilgate-linux-arm64 ./cmd/nilgate
+	CGO_ENABLED=0 GOOS=darwin  GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags="-s -w" -o ./dist/nilgate-darwin-amd64 ./cmd/nilgate
+	CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -buildvcs=false -ldflags="-s -w" -o ./dist/nilgate-darwin-arm64 ./cmd/nilgate
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags="-s -w" -o ./dist/nilgate-windows-amd64.exe ./cmd/nilgate
 
 # Chạy nhanh bộ kiểm thử đơn vị ngắn kèm -race
 test-unit:
