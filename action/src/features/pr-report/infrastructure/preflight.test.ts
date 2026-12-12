@@ -6,13 +6,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   checkGitFetchDepth,
+  cleanRepoGitEnv,
   resolveDefaultDiffBase,
   verifySquawkCache,
 } from '@src/features/pr-report/infrastructure/preflight.js';
 
 function initGitRepoWithTwoCommits(dir: string): void {
   const gitEnv = {
-    ...process.env,
+    ...cleanRepoGitEnv(),
     GIT_AUTHOR_NAME: 'Test',
     GIT_AUTHOR_EMAIL: 'test@example.invalid',
     GIT_COMMITTER_NAME: 'Test',
@@ -31,7 +32,9 @@ describe('preflight: kiểm tra fetch-depth Git (10-setup-and-ops-guide)', () =>
     try {
       await fs.mkdir(originDir, { recursive: true });
       initGitRepoWithTwoCommits(originDir);
-      execFileSync('git', ['clone', '--depth', '1', `file://${originDir}`, shallowDir]);
+      execFileSync('git', ['clone', '--depth', '1', `file://${originDir}`, shallowDir], {
+        env: cleanRepoGitEnv(),
+      });
 
       const fullRes = checkGitFetchDepth(originDir, 'main');
       expect(fullRes.isShallow).toBe(false);

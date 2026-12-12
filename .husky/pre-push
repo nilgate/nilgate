@@ -1,1 +1,2 @@
+unset $(git rev-parse --local-env-vars 2>/dev/null)
 make verify && yarn --cwd action verify

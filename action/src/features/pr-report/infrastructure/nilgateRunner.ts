@@ -6,6 +6,7 @@ import {
   assertGateExitCode,
   type GateExitCode,
 } from '@src/features/pr-report/domain/commentMarker.js';
+import { cleanRepoGitEnv } from '@src/features/pr-report/infrastructure/preflight.js';
 
 export interface NilgateRunInput {
   binaryPath: string;
@@ -49,7 +50,7 @@ function invokeNilgate(
   workDir: string,
   squawkCacheDir?: string,
 ): { exitCode: GateExitCode; stderr: string } {
-  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
+  const env: NodeJS.ProcessEnv = { ...cleanRepoGitEnv(), NO_COLOR: '1' };
   if (squawkCacheDir) {
     env['NILGATE_SUBTOOL_CACHE_DIR'] = squawkCacheDir;
   }

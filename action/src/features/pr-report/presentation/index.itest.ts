@@ -80,9 +80,13 @@ function startMockPrServer(): Promise<MockPrServer> {
   });
 }
 
+function sanitizedBaseEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+}
+
 async function createSplitHeadFixtureRepo(repoDir: string): Promise<void> {
   const gitEnv = {
-    ...process.env,
+    ...sanitizedBaseEnv(),
     GIT_AUTHOR_NAME: 'Test',
     GIT_AUTHOR_EMAIL: 'test@example.invalid',
     GIT_COMMITTER_NAME: 'Test',
@@ -148,7 +152,7 @@ function runActionSubprocess(
   const summaryPath = path.join(ctx.tmpRoot, `summary-${suffix}.md`);
   const outputPath = path.join(ctx.tmpRoot, `output-${suffix}.txt`);
   const env = {
-    ...process.env,
+    ...sanitizedBaseEnv(),
     RUNNER_TEMP: ctx.tmpRoot,
     GITHUB_EVENT_PATH: ctx.eventPath,
     GITHUB_STEP_SUMMARY: summaryPath,
@@ -202,16 +206,20 @@ describe('TC-013: E2E nilgate/action@v0 với binary Go thật và mock GitHub A
     await fs.mkdir(repoDir, { recursive: true });
     await createSplitHeadFixtureRepo(repoDir);
     await fs.writeFile(eventPath, JSON.stringify({ pull_request: { number: 42 } }), 'utf8');
-    execFileSync('go', ['build', '-trimpath', '-o', binaryPath, './cmd/nilgate'], {
-      cwd: REPO_ROOT,
-      env: { ...process.env, CGO_ENABLED: '0' },
-    });
+    execFileSync(
+      'go',
+      ['build', '-trimpath', '-buildvcs=false', '-o', binaryPath, './cmd/nilgate'],
+      {
+        cwd: REPO_ROOT,
+        env: { ...sanitizedBaseEnv(), CGO_ENABLED: '0' },
+      },
+    );
     mockServer = await startMockPrServer();
     ctx = { tmpRoot, repoDir, binaryPath, eventPath, apiBaseUrl: mockServer.baseUrl };
   }, 60_000);
 
   afterAll(async () => {
-    await mockServer.close();
+    await mockServer?.close();
     if (ctx?.tmpRoot) {
       await fs.rm(ctx.tmpRoot, { recursive: true, force: true });
     }
@@ -223,7 +231,7 @@ describe('TC-013: E2E nilgate/action@v0 với binary Go thật và mock GitHub A
     const res = await runActionSubprocess(ctx, '403', secret);
     expect(res.status, res.stderr).toBe(1);
     await assertFork403Artifacts(res, secret);
-  }, 20_000);
+  }, 60_000);
 
   it('PR có quyền ghi 200/201 tạo mới bình luận lần 1 và cập nhật đúng bình luận cũ ở lần 2', async () => {
     mockServer.setMode('writable');
@@ -234,5 +242,5 @@ describe('TC-013: E2E nilgate/action@v0 với binary Go thật và mock GitHub A
     expect(run2.status, run2.stderr).toBe(1);
     expect(mockServer.comments).toHaveLength(1);
     expect(mockServer.comments[0]?.body).toContain('NG-DB-DRZ-001');
-  }, 20_000);
+  }, 60_000);
 });

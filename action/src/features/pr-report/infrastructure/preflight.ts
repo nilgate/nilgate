@@ -43,11 +43,22 @@ export interface SquawkCacheCheckResult {
   binaryPath?: string;
 }
 
+export function cleanRepoGitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('GIT_')) {
+      delete env[key];
+    }
+  }
+  return env;
+}
+
 function runGitQuiet(workDir: string, args: string[]): { ok: boolean; stdout: string } {
   try {
     const stdout = execFileSync('git', ['-C', workDir, ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: cleanRepoGitEnv(),
     }).trim();
     return { ok: true, stdout };
   } catch {
