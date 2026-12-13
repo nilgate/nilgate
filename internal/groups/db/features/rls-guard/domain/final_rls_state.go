@@ -136,6 +136,12 @@ func applyTableMove(tables map[string]*tableTracker, oldKey, schema, table strin
 			tr.schema = newSchema
 		}
 		tr.lastStateSpan = ev.Span
+		if inChange {
+			for name, pol := range tr.policies {
+				pol.TouchedInChange = true
+				tr.policies[name] = pol
+			}
+		}
 	}
 	tr.touchedInChange = tr.touchedInChange || inChange
 	tables[tableKey(tr.schema, tr.table)] = tr

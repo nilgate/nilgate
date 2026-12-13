@@ -17,6 +17,8 @@ const (
 	SeverityError = "error"
 	// SeverityWarning biểu diễn mức cảnh báo cho quy tắc RLS.
 	SeverityWarning = "warning"
+	// SeverityInfo biểu diễn mức thông tin cho quy tắc RLS (ví dụ SELECT công khai ngoài publicReadTables).
+	SeverityInfo = "info"
 
 	defaultSchemaName = "public"
 )
@@ -120,6 +122,7 @@ type RLSViolation struct {
 	Schema       string
 	Table        string
 	PolicyName   string
+	Command      PolicyCommand
 	LostCommands []PolicyCommand
 	Span         SourceSpan
 }
