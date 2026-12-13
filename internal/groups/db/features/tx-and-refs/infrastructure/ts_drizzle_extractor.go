@@ -37,6 +37,7 @@ func extractDrizzleSchemas(files []tsTokenizedFile) (*schemaRegistry, []domain.T
 		refs := extractFileDrizzleTables(f, schemaVars, reg)
 		staticRefs = append(staticRefs, refs...)
 	}
+	resolveBarrelReExports(files, reg)
 	return reg, staticRefs
 }
 

@@ -23,6 +23,8 @@ type tsToken struct {
 	Col   int
 }
 
+const maxTemplateNestingDepth = 64
+
 type tsLexer struct {
 	src        string
 	pos        int
@@ -70,8 +72,7 @@ func (l *tsLexer) advance() byte {
 	ch := l.src[l.pos]
 	l.pos++
 	if ch == '\n' {
-		l.line++
-		l.col = 1
+		l.line, l.col = l.line+1, 1
 	} else {
 		l.col++
 	}
@@ -118,8 +119,12 @@ func (l *tsLexer) scanString(quote byte) {
 
 func (l *tsLexer) scanTemplate(isHead bool) {
 	line, col := l.line, l.col
-	l.advance() // tiêu thụ '`' hoặc '}'
+	l.advance()
 	var b strings.Builder
+	endKind, subKind := tokTemplateTail, tokTemplateMiddle
+	if isHead {
+		endKind, subKind = tokTemplateNoSub, tokTemplateHead
+	}
 	for l.pos < len(l.src) {
 		ch := l.src[l.pos]
 		if ch == '\\' && l.pos+1 < len(l.src) {
@@ -129,31 +134,21 @@ func (l *tsLexer) scanTemplate(isHead bool) {
 		}
 		if ch == '`' {
 			l.advance()
-			kind := tokTemplateTail
-			if isHead {
-				kind = tokTemplateNoSub
-			}
-			l.tokens = append(l.tokens, tsToken{Kind: kind, Value: b.String(), Line: line, Col: col})
+			l.tokens = append(l.tokens, tsToken{Kind: endKind, Value: b.String(), Line: line, Col: col})
 			return
 		}
 		if ch == '$' && l.peek(1) == '{' {
 			l.advance()
 			l.advance()
-			kind := tokTemplateMiddle
-			if isHead {
-				kind = tokTemplateHead
+			if len(l.braceStack) < maxTemplateNestingDepth {
+				l.braceStack = append(l.braceStack, 0)
 			}
-			l.braceStack = append(l.braceStack, 0)
-			l.tokens = append(l.tokens, tsToken{Kind: kind, Value: b.String(), Line: line, Col: col})
+			l.tokens = append(l.tokens, tsToken{Kind: subKind, Value: b.String(), Line: line, Col: col})
 			return
 		}
 		b.WriteByte(l.advance())
 	}
-	kind := tokTemplateTail
-	if isHead {
-		kind = tokTemplateNoSub
-	}
-	l.tokens = append(l.tokens, tsToken{Kind: kind, Value: b.String(), Line: line, Col: col})
+	l.tokens = append(l.tokens, tsToken{Kind: endKind, Value: b.String(), Line: line, Col: col})
 }
 
 func (l *tsLexer) scanRegex() {

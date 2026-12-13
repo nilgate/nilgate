@@ -5,9 +5,16 @@ import (
 	"strings"
 )
 
+const maxBracketScanTokens = 1024
+
 func findMatchingClose(toks []tsToken, openIdx int, openText, closeText string) int {
+	return findMatchingCloseBounded(toks, openIdx, openText, closeText, maxBracketScanTokens)
+}
+
+func findMatchingCloseBounded(toks []tsToken, openIdx int, openText, closeText string, maxScan int) int {
 	depth := 0
-	for i := openIdx; i < len(toks); i++ {
+	limit := min(len(toks), openIdx+maxScan)
+	for i := openIdx; i < limit; i++ {
 		switch toks[i].Text {
 		case openText:
 			depth++
@@ -68,7 +75,8 @@ func collectTemplateStaticText(toks []tsToken, headIdx int) string {
 	b.WriteString(toks[headIdx].Value)
 	b.WriteByte(' ')
 	nested := 0
-	for i := headIdx + 1; i < len(toks); i++ {
+	limit := min(len(toks), headIdx+maxBracketScanTokens)
+	for i := headIdx + 1; i < limit; i++ {
 		switch toks[i].Kind {
 		case tokTemplateHead:
 			nested++

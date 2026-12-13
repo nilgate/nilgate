@@ -13,20 +13,22 @@ var ignoredDrizzleTableProps = map[string]bool{
 }
 
 func extractFileQueryRefs(f tsTokenizedFile, reg *schemaRegistry) ([]domain.TSStaticReference, []domain.TSDynamicQueryRef) {
-	aliases, namespaces := resolveFileTableAliases(f, reg)
+	aliases, namespaces, sqlAliases := resolveFileTableAliases(f, reg)
 	var staticRefs []domain.TSStaticReference
 	staticRefs = append(staticRefs, extractAliasMemberRefs(f.Path, f.Tokens, aliases)...)
+	staticRefs = append(staticRefs, extractDestructuredMemberRefs(f.Path, f.Tokens, aliases)...)
 	staticRefs = append(staticRefs, extractNamespaceMemberRefs(f.Path, f.Tokens, namespaces, reg)...)
 	staticRefs = append(staticRefs, extractRelationalQueryRefs(f.Path, f.Tokens, reg)...)
 
 	fileTables := collectFileReferencedTables(aliases, staticRefs)
-	dynRefs := extractDynamicSQLRefs(f.Path, f.Tokens, fileTables)
+	dynRefs := extractDynamicSQLRefs(f.Path, f.Tokens, fileTables, sqlAliases)
 	return staticRefs, dynRefs
 }
 
-func resolveFileTableAliases(f tsTokenizedFile, reg *schemaRegistry) (map[string]*drizzleTableMeta, map[string]bool) {
+func resolveFileTableAliases(f tsTokenizedFile, reg *schemaRegistry) (map[string]*drizzleTableMeta, map[string]bool, map[string]bool) {
 	aliases := make(map[string]*drizzleTableMeta)
 	namespaces := make(map[string]bool)
+	sqlAliases := map[string]bool{"sql": true}
 	for _, meta := range reg.FileTables[f.Path] {
 		aliases[meta.VarName] = meta
 	}
@@ -40,22 +42,24 @@ func resolveFileTableAliases(f tsTokenizedFile, reg *schemaRegistry) (map[string
 			continue
 		}
 		if i+1 < len(toks) && toks[i+1].Text == "{" {
-			parseNamedImportAliases(toks, i+2, reg, aliases)
+			parseNamedImportAliases(toks, i+2, reg, aliases, sqlAliases)
 		}
 	}
-	return aliases, namespaces
+	return aliases, namespaces, sqlAliases
 }
 
-func parseNamedImportAliases(toks []tsToken, start int, reg *schemaRegistry, aliases map[string]*drizzleTableMeta) {
+func parseNamedImportAliases(toks []tsToken, start int, reg *schemaRegistry, aliases map[string]*drizzleTableMeta, sqlAliases map[string]bool) {
 	for j := start; j < len(toks) && toks[j].Text != "}"; j++ {
 		if toks[j].Kind != tokIdent || toks[j].Text == "type" {
 			continue
 		}
-		orig := toks[j].Text
-		local := orig
+		orig, local := toks[j].Text, toks[j].Text
 		if j+2 < len(toks) && toks[j+1].Text == "as" && toks[j+2].Kind == tokIdent {
 			local = toks[j+2].Text
 			j += 2
+		}
+		if orig == "sql" {
+			sqlAliases[local] = true
 		}
 		if meta, ok := reg.TablesByVar[orig]; ok {
 			aliases[local] = meta
@@ -66,17 +70,74 @@ func parseNamedImportAliases(toks []tsToken, start int, reg *schemaRegistry, ali
 func extractAliasMemberRefs(file string, toks []tsToken, aliases map[string]*drizzleTableMeta) []domain.TSStaticReference {
 	var refs []domain.TSStaticReference
 	for i := 0; i+2 < len(toks); i++ {
-		if toks[i].Kind != tokIdent || toks[i+1].Text != "." || toks[i+2].Kind != tokIdent {
-			continue
-		}
-		if i > 0 && toks[i-1].Text == "." {
+		if toks[i].Kind != tokIdent || (i > 0 && toks[i-1].Text == ".") {
 			continue
 		}
 		meta, ok := aliases[toks[i].Text]
-		if !ok || ignoredDrizzleTableProps[toks[i+2].Text] {
+		if !ok {
 			continue
 		}
-		refs = append(refs, makeStaticColRef(file, meta, toks[i+2]))
+		if toks[i+1].Text == "." && toks[i+2].Kind == tokIdent && !ignoredDrizzleTableProps[toks[i+2].Text] {
+			refs = append(refs, makeStaticColRef(file, meta, toks[i+2].Text, toks[i+2].Line, toks[i+2].Col))
+			continue
+		}
+		if i+3 < len(toks) && toks[i+1].Text == "[" && isStringLikeTok(toks[i+2]) && toks[i+3].Text == "]" {
+			prop := strings.TrimSpace(toks[i+2].Value)
+			if prop != "" && !ignoredDrizzleTableProps[prop] {
+				refs = append(refs, makeStaticColRef(file, meta, prop, toks[i+2].Line, toks[i+2].Col))
+			}
+		}
+	}
+	return refs
+}
+
+func extractDestructuredMemberRefs(file string, toks []tsToken, aliases map[string]*drizzleTableMeta) []domain.TSStaticReference {
+	var refs []domain.TSStaticReference
+	for i := 1; i+3 < len(toks); i++ {
+		if toks[i].Text != "{" {
+			continue
+		}
+		prev := toks[i-1].Text
+		if prev != "const" && prev != "let" && prev != "var" && prev != "(" {
+			continue
+		}
+		closeIdx := findMatchingCloseBounded(toks, i, "{", "}", 256)
+		if closeIdx <= i || closeIdx+2 >= len(toks) || toks[closeIdx+1].Text != "=" || toks[closeIdx+2].Kind != tokIdent {
+			continue
+		}
+		meta, ok := aliases[toks[closeIdx+2].Text]
+		if !ok {
+			continue
+		}
+		refs = append(refs, parseDestructuredPropList(file, toks[i+1:closeIdx], meta)...)
+	}
+	return refs
+}
+
+func parseDestructuredPropList(file string, body []tsToken, meta *drizzleTableMeta) []domain.TSStaticReference {
+	var refs []domain.TSStaticReference
+	depth := 0
+	expectKey := true
+	for i := 0; i < len(body); i++ {
+		switch body[i].Text {
+		case "{", "(", "[":
+			depth++
+			continue
+		case "}", ")", "]":
+			depth--
+			continue
+		case ",":
+			if depth == 0 {
+				expectKey = true
+			}
+			continue
+		}
+		if depth == 0 && expectKey && body[i].Kind == tokIdent {
+			if !ignoredDrizzleTableProps[body[i].Text] {
+				refs = append(refs, makeStaticColRef(file, meta, body[i].Text, body[i].Line, body[i].Col))
+			}
+			expectKey = false
+		}
 	}
 	return refs
 }
@@ -92,7 +153,7 @@ func extractNamespaceMemberRefs(file string, toks []tsToken, namespaces map[stri
 		if !ok || ignoredDrizzleTableProps[toks[i+4].Text] {
 			continue
 		}
-		refs = append(refs, makeStaticColRef(file, meta, toks[i+4]))
+		refs = append(refs, makeStaticColRef(file, meta, toks[i+4].Text, toks[i+4].Line, toks[i+4].Col))
 	}
 	return refs
 }
@@ -152,57 +213,17 @@ func extractTopLevelObjectKeyRefs(file string, body []tsToken, meta *drizzleTabl
 			depth--
 		}
 		if depth == 0 && body[i].Kind == tokIdent && body[i+1].Text == ":" && !ignoredDrizzleTableProps[body[i].Text] {
-			refs = append(refs, makeStaticColRef(file, meta, body[i]))
+			refs = append(refs, makeStaticColRef(file, meta, body[i].Text, body[i].Line, body[i].Col))
 		}
 	}
 	return refs
 }
 
-func extractDynamicSQLRefs(file string, toks []tsToken, fileTables []string) []domain.TSDynamicQueryRef {
-	var out []domain.TSDynamicQueryRef
-	for i := 0; i < len(toks); i++ {
-		if i+3 < len(toks) && toks[i].Kind == tokIdent && toks[i].Text == "sql" &&
-			toks[i+1].Text == "." && toks[i+2].Text == "raw" && toks[i+3].Text == "(" {
-			end := findMatchingClose(toks, i+3, "(", ")")
-			tables := unionSQLTables(fileTables, extractTablesFromTokenRange(toks, i+4, end))
-			out = append(out, domain.TSDynamicQueryRef{
-				File: file, Line: toks[i].Line, Column: toks[i].Col,
-				Construct: "sql.raw", ReferencedTables: tables,
-			})
-			continue
-		}
-		if toks[i].Kind == tokTemplateHead {
-			if i > 0 && toks[i-1].Kind == tokIdent && toks[i-1].Text == "sql" {
-				continue
-			}
-			staticText := collectTemplateStaticText(toks, i)
-			if looksLikeSQLStatement(staticText) || isSQLCallArgument(toks, i) {
-				tables := unionSQLTables(fileTables, extractSQLTablesFromText(staticText))
-				out = append(out, domain.TSDynamicQueryRef{
-					File: file, Line: toks[i].Line, Column: toks[i].Col,
-					Construct: "dynamic_template_sql", ReferencedTables: tables,
-				})
-			}
-			continue
-		}
-		if toks[i].Kind == tokString && i+1 < len(toks) && toks[i+1].Text == "+" && (i == 0 || toks[i-1].Text != "+") {
-			if chainText := collectConcatStrings(toks, i); looksLikeSQLStatement(chainText) {
-				tables := unionSQLTables(fileTables, extractSQLTablesFromText(chainText))
-				out = append(out, domain.TSDynamicQueryRef{
-					File: file, Line: toks[i].Line, Column: toks[i].Col,
-					Construct: "dynamic_template_sql", ReferencedTables: tables,
-				})
-			}
-		}
-	}
-	return out
-}
-
-func makeStaticColRef(file string, meta *drizzleTableMeta, propTok tsToken) domain.TSStaticReference {
+func makeStaticColRef(file string, meta *drizzleTableMeta, prop string, line, col int) domain.TSStaticReference {
 	return domain.TSStaticReference{
-		File: file, Line: propTok.Line, Column: propTok.Col,
+		File: file, Line: line, Column: col,
 		Schema: meta.Schema, TableName: meta.SQLTableName,
-		PropertyName: propTok.Text, SQLColumnName: meta.Columns[propTok.Text],
+		PropertyName: prop, SQLColumnName: meta.Columns[prop],
 	}
 }
 
