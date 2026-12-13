@@ -65,17 +65,23 @@ func (p *Plugin) Run(ctx context.Context, req engine.RunRequest) engine.GroupRes
 
 	mapped := presentation.MapVerifyOutput(ctx, req.WorkDir, req.Lang, verifyOut)
 	driftMapped := runNetStateDrift(ctx, req.WorkDir, req.Lang, dbPolicy.OutOfBandDir, verifyOut, mapped.Incomplete)
+	txRefsMapped := runTxAndRefs(ctx, req.WorkDir, req.Lang, dbPolicy, verifyOut, mapped.Incomplete, req.ChangedFiles != nil)
 
-	findings := make([]report.Finding, 0, len(mapped.Findings)+len(driftMapped.Findings))
+	findings := make([]report.Finding, 0, len(mapped.Findings)+len(driftMapped.Findings)+len(txRefsMapped.Findings))
 	findings = append(findings, mapped.Findings...)
 	findings = append(findings, driftMapped.Findings...)
+	findings = append(findings, txRefsMapped.Findings...)
 
-	incomplete := mapped.Incomplete || driftMapped.Incomplete
-	reason := mergeIncompleteReasons(mapped.IncompleteReason, driftMapped.IncompleteReason)
+	gaps := make([]report.CoverageGap, 0, len(driftMapped.CoverageGaps)+len(txRefsMapped.CoverageGaps))
+	gaps = append(gaps, driftMapped.CoverageGaps...)
+	gaps = append(gaps, txRefsMapped.CoverageGaps...)
+
+	incomplete := mapped.Incomplete || driftMapped.Incomplete || txRefsMapped.Incomplete
+	reason := mergeIncompleteReasons(mergeIncompleteReasons(mapped.IncompleteReason, driftMapped.IncompleteReason), txRefsMapped.IncompleteReason)
 	return engine.GroupResult{
 		Group:            p.Name(),
 		Findings:         findings,
-		CoverageGaps:     driftMapped.CoverageGaps,
+		CoverageGaps:     gaps,
 		Incomplete:       incomplete,
 		IncompleteReason: reason,
 	}
