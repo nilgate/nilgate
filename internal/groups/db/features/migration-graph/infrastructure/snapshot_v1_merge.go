@@ -1,7 +1,6 @@
 package infrastructure
 
 import (
-	"bytes"
 	"maps"
 	"math/bits"
 
@@ -44,17 +43,12 @@ func RebuildV1States(graph domain.MigrationGraph, rawSnapshots map[string][]byte
 		if !ok {
 			return invalidRebuildResult(gr, node.SnapshotPath)
 		}
-		entities, parentSnap, shareParentWithSelf, ok := resolveNodeEntitiesV1(node, parents, payload, statesByNode, ancIdx)
+		curSnap, parentSnap, ok := resolveNodeSnapshotsV1(node, parents, payload, statesByNode, ancIdx)
 		if !ok {
 			return invalidRebuildResult(gr, node.SnapshotPath)
 		}
-		curSnap := buildRebuiltSnapshot(node.ID, node.Tag, entities)
 		statesByNode[node.ID] = curSnap
-		if shareParentWithSelf {
-			parentStatesByNode[node.ID] = curSnap
-		} else {
-			parentStatesByNode[node.ID] = parentSnap
-		}
+		parentStatesByNode[node.ID] = parentSnap
 	}
 
 	headState, hasSingleHead := resolveSingleHeadV1(gr.Ordered, hasChild, statesByNode)
@@ -109,7 +103,7 @@ func (a *dagAncestorIndex) findNearestLCA(parents []string) (string, bool) {
 	return "", false
 }
 
-func resolveNodeEntitiesV1(node domain.MigrationArtifact, parents []string, payload parsedV1Payload, statesByNode map[string]RebuiltV1Snapshot, ancIdx *dagAncestorIndex) (map[string]DrizzleV1Entity, RebuiltV1Snapshot, bool, bool) {
+func resolveNodeSnapshotsV1(node domain.MigrationArtifact, parents []string, payload parsedV1Payload, statesByNode map[string]RebuiltV1Snapshot, ancIdx *dagAncestorIndex) (RebuiltV1Snapshot, RebuiltV1Snapshot, bool) {
 	var parentSnap RebuiltV1Snapshot
 	if len(parents) == 1 {
 		parentSnap = statesByNode[parents[0]]
@@ -126,40 +120,48 @@ func resolveNodeEntitiesV1(node domain.MigrationArtifact, parents []string, payl
 				}
 			}
 		}
-		return maps.Clone(payload.ddl), parentSnap, false, true
+		return buildRebuiltSnapshot(node.ID, node.Tag, maps.Clone(payload.ddl)), parentSnap, true
 	}
-
-	var entities map[string]DrizzleV1Entity
-	shareParent := false
 	switch len(parents) {
 	case 0:
+		entities := make(map[string]DrizzleV1Entity)
 		if payload.hasDDL {
 			entities = maps.Clone(payload.ddl)
-		} else {
-			entities = make(map[string]DrizzleV1Entity)
-		}
-	case 1:
-		entities = maps.Clone(parentSnap.Entities)
-	default:
-		lcaID, ok := ancIdx.findNearestLCA(parents)
-		if !ok {
-			return nil, RebuiltV1Snapshot{}, false, false
-		}
-		merged, ok := mergeParentEntities(parents, statesByNode[lcaID].Entities, statesByNode, collectDeltaOverrideKeys(payload.delta))
-		if !ok {
-			return nil, RebuiltV1Snapshot{}, false, false
 		}
 		if payload.hasDelta {
-			parentSnap = buildRebuiltSnapshot(node.ID, node.Tag, maps.Clone(merged))
-		} else {
-			shareParent = true
+			applyV1Delta(entities, payload.delta)
 		}
-		entities = merged
+		return buildRebuiltSnapshot(node.ID, node.Tag, entities), parentSnap, true
+	case 1:
+		if !payload.hasDelta {
+			return RebuiltV1Snapshot{NodeID: node.ID, Tag: node.Tag, Entities: parentSnap.Entities, OrderedKeys: parentSnap.OrderedKeys}, parentSnap, true
+		}
+		entities := maps.Clone(parentSnap.Entities)
+		if applyV1Delta(entities, payload.delta) {
+			return RebuiltV1Snapshot{NodeID: node.ID, Tag: node.Tag, Entities: entities, OrderedKeys: parentSnap.OrderedKeys}, parentSnap, true
+		}
+		return buildRebuiltSnapshot(node.ID, node.Tag, entities), parentSnap, true
+	default:
+		return resolveMultiParentSnapshotV1(node, parents, payload, statesByNode, ancIdx)
 	}
-	if payload.hasDelta {
-		applyV1Delta(entities, payload.delta)
+}
+
+func resolveMultiParentSnapshotV1(node domain.MigrationArtifact, parents []string, payload parsedV1Payload, statesByNode map[string]RebuiltV1Snapshot, ancIdx *dagAncestorIndex) (RebuiltV1Snapshot, RebuiltV1Snapshot, bool) {
+	lcaID, ok := ancIdx.findNearestLCA(parents)
+	if !ok {
+		return RebuiltV1Snapshot{}, RebuiltV1Snapshot{}, false
 	}
-	return entities, parentSnap, shareParent, true
+	merged, ok := mergeParentEntities(parents, statesByNode[lcaID].Entities, statesByNode, collectDeltaOverrideKeys(payload.delta))
+	if !ok {
+		return RebuiltV1Snapshot{}, RebuiltV1Snapshot{}, false
+	}
+	if !payload.hasDelta {
+		snap := buildRebuiltSnapshot(node.ID, node.Tag, merged)
+		return snap, snap, true
+	}
+	parentSnap := buildRebuiltSnapshot(node.ID, node.Tag, maps.Clone(merged))
+	applyV1Delta(merged, payload.delta)
+	return buildRebuiltSnapshot(node.ID, node.Tag, merged), parentSnap, true
 }
 
 func mergeParentEntities(parents []string, base map[string]DrizzleV1Entity, statesByNode map[string]RebuiltV1Snapshot, overrideKeys map[string]bool) (map[string]DrizzleV1Entity, bool) {
@@ -170,7 +172,7 @@ func mergeParentEntities(parents []string, base map[string]DrizzleV1Entity, stat
 		var chosen *parentEntityOutcome
 		for _, p := range parents {
 			pEnt, inP := statesByNode[p].Entities[key]
-			if (!inBase && !inP) || (inBase && inP && bytes.Equal(baseEnt.Raw, pEnt.Raw)) {
+			if (!inBase && !inP) || (inBase && inP && equalV1EntityJSON(baseEnt.Raw, pEnt.Raw)) {
 				continue
 			}
 			cur := parentEntityOutcome{deleted: !inP, entity: pEnt}
@@ -178,7 +180,7 @@ func mergeParentEntities(parents []string, base map[string]DrizzleV1Entity, stat
 				chosen = &cur
 				continue
 			}
-			if chosen.deleted != cur.deleted || (!cur.deleted && !bytes.Equal(chosen.entity.Raw, cur.entity.Raw)) {
+			if chosen.deleted != cur.deleted || (!cur.deleted && !equalV1EntityJSON(chosen.entity.Raw, cur.entity.Raw)) {
 				if !overrideKeys[key] {
 					return nil, false
 				}
@@ -208,38 +210,4 @@ func collectUnionEntityKeySet(parents []string, base map[string]DrizzleV1Entity,
 		}
 	}
 	return keySet
-}
-
-func collectDeltaOverrideKeys(delta DrizzleV1Delta) map[string]bool {
-	total := len(delta.Upserts) + len(delta.Removes) + 2*len(delta.Renames)
-	if total == 0 {
-		return nil
-	}
-	overrides := make(map[string]bool, total)
-	for _, u := range delta.Upserts {
-		overrides[u.Key] = true
-	}
-	for _, r := range delta.Removes {
-		overrides[r] = true
-	}
-	for _, ren := range delta.Renames {
-		overrides[ren.From] = true
-		overrides[ren.To] = true
-	}
-	return overrides
-}
-
-func applyV1Delta(entities map[string]DrizzleV1Entity, delta DrizzleV1Delta) {
-	for _, ren := range delta.Renames {
-		if ent, ok := entities[ren.From]; ok {
-			delete(entities, ren.From)
-			entities[ren.To] = applyEntityKeyRename(ent, ren.To)
-		}
-	}
-	for _, rem := range delta.Removes {
-		delete(entities, rem)
-	}
-	for _, up := range delta.Upserts {
-		entities[up.Key] = up
-	}
 }

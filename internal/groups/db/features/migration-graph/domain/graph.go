@@ -14,7 +14,15 @@ const (
 	ProfileAuto             ORMProfile = "auto"
 	ProfileDrizzleJournalV0 ORMProfile = "drizzle-journal-v0"
 	ProfileDrizzleDAGV1     ORMProfile = "drizzle-dag-v1"
+	ProfilePrisma           ORMProfile = "prisma"
+	ProfileFlyway           ORMProfile = "flyway"
+	ProfileRawSQL           ORMProfile = "raw-sql"
 )
+
+// IsNonDrizzleSQLProfile trả true khi hồ sơ là bố cục SQL phi-Drizzle (Prisma, Flyway, SQL thuần theo SPEC-011).
+func IsNonDrizzleSQLProfile(p ORMProfile) bool {
+	return p == ProfilePrisma || p == ProfileFlyway || p == ProfileRawSQL
+}
 
 // ZeroPrevID là mã cha gốc chuẩn của Drizzle Kit v7 cho migration đầu tiên.
 const ZeroPrevID = "00000000-0000-0000-0000-000000000000"

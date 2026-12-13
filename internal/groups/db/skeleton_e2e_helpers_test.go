@@ -169,7 +169,7 @@ func buildPerf200StepsRepo(t *testing.T) string {
 			i, i,
 		)
 		writeDBFile(t, repoDir, fmt.Sprintf("drizzle/out-of-band/%s_idx.sql", tag),
-			fmt.Sprintf("CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_pr_tbl_%d_code ON pr_tbl_%d (code);\n", i, i))
+			fmt.Sprintf("SET lock_timeout = '2s';\n--> statement-breakpoint\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx_pr_tbl_%d_code ON pr_tbl_%d (code);\n", i, i))
 	}
 	writeDBDrizzleSteps(t, repoDir, prTags, overrides)
 	runDBGit(t, repoDir, "add", ".")

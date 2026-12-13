@@ -35,11 +35,18 @@ type v1EntityMeta struct {
 }
 
 func parseV1SnapshotPayload(raw []byte) (parsedV1Payload, bool) {
-	if len(bytes.TrimSpace(raw)) == 0 {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return parsedV1Payload{}, true
+	}
+	if !bytes.Contains(trimmed, []byte(`"ddl"`)) && !bytes.Contains(trimmed, []byte(`"delta"`)) {
+		if trimmed[0] != '{' || !json.Valid(trimmed) {
+			return parsedV1Payload{}, false
+		}
 		return parsedV1Payload{}, true
 	}
 	var payload drizzleV1SnapshotPayload
-	if err := json.Unmarshal(raw, &payload); err != nil {
+	if err := json.Unmarshal(trimmed, &payload); err != nil {
 		return parsedV1Payload{}, false
 	}
 	var out parsedV1Payload
@@ -90,10 +97,11 @@ func parseV1Delta(raw drizzleV1DeltaJSON) (DrizzleV1Delta, bool) {
 }
 
 func normalizeV1Entity(raw json.RawMessage) (DrizzleV1Entity, bool) {
-	canon, ok := canonicalizeJSONObject(raw)
-	if !ok {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return DrizzleV1Entity{}, false
 	}
+	canon := json.RawMessage(trimmed)
 	var meta v1EntityMeta
 	if err := json.Unmarshal(canon, &meta); err != nil {
 		return DrizzleV1Entity{}, false
@@ -129,6 +137,15 @@ func normalizeV1Entity(raw json.RawMessage) (DrizzleV1Entity, bool) {
 	return DrizzleV1Entity{
 		Key: key, EntityType: entityType, Schema: schema, Table: table, Name: name, Raw: canon,
 	}, true
+}
+
+func equalV1EntityJSON(a, b json.RawMessage) bool {
+	if bytes.Equal(a, b) {
+		return true
+	}
+	ca, okA := canonicalizeJSONObject(a)
+	cb, okB := canonicalizeJSONObject(b)
+	return okA && okB && bytes.Equal(ca, cb)
 }
 
 func canonicalizeJSONObject(raw json.RawMessage) (json.RawMessage, bool) {
@@ -182,4 +199,43 @@ func applyEntityKeyRename(ent DrizzleV1Entity, newKey string) DrizzleV1Entity {
 		ent.Raw = json.RawMessage(raw)
 	}
 	return ent
+}
+
+func collectDeltaOverrideKeys(delta DrizzleV1Delta) map[string]bool {
+	if len(delta.Upserts)+len(delta.Removes)+len(delta.Renames) == 0 {
+		return nil
+	}
+	overrides := make(map[string]bool, len(delta.Upserts)+len(delta.Removes)+2*len(delta.Renames))
+	for _, u := range delta.Upserts {
+		overrides[u.Key] = true
+	}
+	for _, r := range delta.Removes {
+		overrides[r] = true
+	}
+	for _, ren := range delta.Renames {
+		overrides[ren.From], overrides[ren.To] = true, true
+	}
+	return overrides
+}
+
+func applyV1Delta(entities map[string]DrizzleV1Entity, delta DrizzleV1Delta) bool {
+	keysUnchanged := len(delta.Renames) == 0 && len(delta.Removes) == 0
+	for _, ren := range delta.Renames {
+		if ent, ok := entities[ren.From]; ok {
+			delete(entities, ren.From)
+			entities[ren.To] = applyEntityKeyRename(ent, ren.To)
+		}
+	}
+	for _, rem := range delta.Removes {
+		delete(entities, rem)
+	}
+	for _, up := range delta.Upserts {
+		if keysUnchanged {
+			if _, existed := entities[up.Key]; !existed {
+				keysUnchanged = false
+			}
+		}
+		entities[up.Key] = up
+	}
+	return keysUnchanged
 }

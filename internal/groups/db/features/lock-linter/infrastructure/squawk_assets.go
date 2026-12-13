@@ -84,12 +84,28 @@ func resolveCandidateCacheDirs(cacheDir, workDir string) []string {
 		}
 		out = append(out, clean)
 	}
-	if strings.TrimSpace(workDir) != "" {
-		addUnique(filepath.Join(workDir, filepath.FromSlash(DefaultSquawkCacheRelDir)))
+	addAncestors := func(base string) {
+		cur := filepath.Clean(strings.TrimSpace(base))
+		for range 6 {
+			if cur == "" || cur == "." {
+				break
+			}
+			addUnique(filepath.Join(cur, filepath.FromSlash(DefaultSquawkCacheRelDir)))
+			parent := filepath.Dir(cur)
+			if parent == cur {
+				break
+			}
+			cur = parent
+		}
 	}
-	addUnique(filepath.FromSlash(DefaultSquawkCacheRelDir))
+	if strings.TrimSpace(workDir) != "" {
+		addAncestors(workDir)
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		addAncestors(cwd)
+	}
 	if exe, err := os.Executable(); err == nil {
-		addUnique(filepath.Join(filepath.Dir(exe), filepath.FromSlash(DefaultSquawkCacheRelDir)))
+		addAncestors(filepath.Dir(exe))
 	}
 	return out
 }

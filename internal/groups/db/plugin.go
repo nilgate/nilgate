@@ -66,18 +66,27 @@ func (p *Plugin) Run(ctx context.Context, req engine.RunRequest) engine.GroupRes
 	mapped := presentation.MapVerifyOutput(ctx, req.WorkDir, req.Lang, verifyOut)
 	driftMapped := runNetStateDrift(ctx, req.WorkDir, req.Lang, dbPolicy.OutOfBandDir, verifyOut, mapped.Incomplete)
 	txRefsMapped := runTxAndRefs(ctx, req.WorkDir, req.Lang, dbPolicy, verifyOut, mapped.Incomplete, req.ChangedFiles != nil)
+	lockMapped := runAuxiliaryLockLinter(ctx, req.WorkDir, req.Lang, req.Config, verifyOut, mapped.Incomplete)
+	if lockMapped.Err != nil {
+		return engine.GroupResult{Group: p.Name(), Err: lockMapped.Err}
+	}
 
-	findings := make([]report.Finding, 0, len(mapped.Findings)+len(driftMapped.Findings)+len(txRefsMapped.Findings))
+	findings := make([]report.Finding, 0, len(mapped.Findings)+len(driftMapped.Findings)+len(txRefsMapped.Findings)+len(lockMapped.Findings))
 	findings = append(findings, mapped.Findings...)
 	findings = append(findings, driftMapped.Findings...)
 	findings = append(findings, txRefsMapped.Findings...)
+	findings = append(findings, lockMapped.Findings...)
 
-	gaps := make([]report.CoverageGap, 0, len(driftMapped.CoverageGaps)+len(txRefsMapped.CoverageGaps))
+	gaps := make([]report.CoverageGap, 0, len(driftMapped.CoverageGaps)+len(txRefsMapped.CoverageGaps)+len(lockMapped.CoverageGaps))
 	gaps = append(gaps, driftMapped.CoverageGaps...)
 	gaps = append(gaps, txRefsMapped.CoverageGaps...)
+	gaps = append(gaps, lockMapped.CoverageGaps...)
 
-	incomplete := mapped.Incomplete || driftMapped.Incomplete || txRefsMapped.Incomplete
-	reason := mergeIncompleteReasons(mergeIncompleteReasons(mapped.IncompleteReason, driftMapped.IncompleteReason), txRefsMapped.IncompleteReason)
+	incomplete := mapped.Incomplete || driftMapped.Incomplete || txRefsMapped.Incomplete || lockMapped.Incomplete
+	reason := mergeIncompleteReasons(
+		mergeIncompleteReasons(mapped.IncompleteReason, driftMapped.IncompleteReason),
+		mergeIncompleteReasons(txRefsMapped.IncompleteReason, lockMapped.IncompleteReason),
+	)
 	return engine.GroupResult{
 		Group:            p.Name(),
 		Findings:         findings,

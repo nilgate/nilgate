@@ -19,6 +19,8 @@ groups:
   db:
     migrationsDir: drizzle
     outOfBandDir: drizzle/out-of-band
+    squawk:
+      enabled: false
 `
 
 const tc019V0Snapshot = `{

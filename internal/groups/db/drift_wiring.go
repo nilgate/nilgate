@@ -24,7 +24,8 @@ func runNetStateDrift(
 	verifyOut mgapp.VerifyGraphOutput, graphIncomplete bool,
 ) driftpres.MappedDriftResult {
 	ordered := verifyOut.GraphResult.Ordered
-	if graphIncomplete || !verifyOut.GraphResult.Valid || !verifyOut.MigrationDirExists || len(ordered) == 0 {
+	if graphIncomplete || !verifyOut.GraphResult.Valid || !verifyOut.MigrationDirExists || len(ordered) == 0 ||
+		mgdomain.IsNonDrizzleSQLProfile(verifyOut.ResolvedProfile) {
 		return driftpres.MappedDriftResult{}
 	}
 

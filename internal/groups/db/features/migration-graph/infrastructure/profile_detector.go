@@ -51,6 +51,9 @@ func loadResolvedProfile(
 		if layout.hasJournal {
 			return loadJournalV0(ctx, reader, cleanMig, layout.journalPath, migFiles, fileSet)
 		}
+		if nonDrz, ok := detectNonDrizzleAutoProfile(cleanMig, migFiles, fileSet, layout); ok {
+			return loadNonDrizzleSQLProfile(ctx, reader, cleanMig, migFiles, nonDrz)
+		}
 		if layout.hasV1Layout {
 			return loadDAGV1Profile(ctx, reader, cleanMig, migFiles)
 		}
@@ -63,6 +66,8 @@ func loadResolvedProfile(
 			return loadJournalV0(ctx, reader, cleanMig, layout.journalPath, migFiles, fileSet)
 		}
 		return loadUnreferencedV0Profile(ctx, reader, cleanMig, migFiles)
+	case domain.ProfilePrisma, domain.ProfileFlyway, domain.ProfileRawSQL:
+		return loadNonDrizzleSQLProfile(ctx, reader, cleanMig, migFiles, hint)
 	default:
 		if layout.hasV0Layout {
 			return invalidMetadataResult(application.ReasonUnsupportedORMProfile, layout.firstV0Path, string(domain.ProfileDrizzleJournalV0), domain.ProfileDrizzleDAGV1), nil
@@ -76,7 +81,7 @@ func normalizeORMProfileHint(raw domain.ORMProfile) (domain.ORMProfile, bool) {
 	if trimmed == "" || trimmed == domain.ProfileAuto {
 		return domain.ProfileAuto, true
 	}
-	if trimmed == domain.ProfileDrizzleJournalV0 || trimmed == domain.ProfileDrizzleDAGV1 {
+	if trimmed == domain.ProfileDrizzleJournalV0 || trimmed == domain.ProfileDrizzleDAGV1 || domain.IsNonDrizzleSQLProfile(trimmed) {
 		return trimmed, true
 	}
 	return trimmed, false

@@ -121,10 +121,7 @@ func (l *FSRepoLoader) loadFromTree(
 		return application.SnapshotLoadResult{}, err
 	}
 	if !exists {
-		return application.SnapshotLoadResult{
-			Exists:       false,
-			TrackedFiles: trackedOOB,
-		}, nil
+		return tryLoadFallbackNonDrizzle(ctx, reader, cleanMig, profileHint, trackedOOB)
 	}
 
 	migFiles := excludeSubdirFiles(rawFiles, cleanOOB)

@@ -139,6 +139,13 @@ func verifyCurrentGraph(configured domain.ORMProfile, cur SnapshotLoadResult, ou
 		out.GraphResult = domain.VerifyJournalV0(cur.Graph)
 	case domain.ProfileDrizzleDAGV1:
 		out.GraphResult = domain.VerifyDrizzleDAGV1(cur.Graph)
+	case domain.ProfilePrisma, domain.ProfileFlyway, domain.ProfileRawSQL:
+		out.GraphResult = domain.GraphVerifyResult{
+			Valid:      true,
+			Profile:    resolved,
+			Ordered:    cur.Graph.Artifacts,
+			Violations: []domain.GraphViolation{},
+		}
 	default:
 		addIncomplete(out, MetadataDiagnostic{
 			Kind:    ReasonUnsupportedORMProfile,
