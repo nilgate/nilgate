@@ -26,12 +26,12 @@ type parsedV1Payload struct {
 }
 
 type v1EntityMeta struct {
-	Key        string   `json:"key"`
-	EntityType string   `json:"entityType"`
-	Schema     string   `json:"schema"`
-	Table      string   `json:"table"`
-	Name       string   `json:"name"`
-	Columns    []string `json:"columns"`
+	Key        string          `json:"key"`
+	EntityType string          `json:"entityType"`
+	Schema     string          `json:"schema"`
+	Table      string          `json:"table"`
+	Name       string          `json:"name"`
+	Columns    json.RawMessage `json:"columns"`
 }
 
 func parseV1SnapshotPayload(raw []byte) (parsedV1Payload, bool) {
@@ -107,14 +107,17 @@ func normalizeV1Entity(raw json.RawMessage) (DrizzleV1Entity, bool) {
 	name := strings.TrimSpace(meta.Name)
 	effectiveName := name
 	if effectiveName == "" && len(meta.Columns) > 0 {
-		cols := make([]string, 0, len(meta.Columns))
-		for _, c := range meta.Columns {
-			if t := strings.TrimSpace(c); t != "" {
-				cols = append(cols, t)
+		var rawCols []string
+		if json.Unmarshal(meta.Columns, &rawCols) == nil && len(rawCols) > 0 {
+			cols := make([]string, 0, len(rawCols))
+			for _, c := range rawCols {
+				if t := strings.TrimSpace(c); t != "" {
+					cols = append(cols, t)
+				}
 			}
+			slices.Sort(cols)
+			effectiveName = strings.Join(cols, ",")
 		}
-		slices.Sort(cols)
-		effectiveName = strings.Join(cols, ",")
 	}
 	key := strings.TrimSpace(meta.Key)
 	if key == "" {

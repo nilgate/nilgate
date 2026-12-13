@@ -134,7 +134,8 @@ func EvaluateClassifiedStatements(initial *SchemaModel, inputs []ClassifiedState
 func isNeutralModelTag(tag, sub string) bool {
 	switch tag {
 	case "TransactionStmt", "VariableSetStmt", "VariableResetStmt", "VariableShowStmt",
-		"CreateSchemaStmt", "AlterTableValidateConstraintStmt":
+		"CreateSchemaStmt", "AlterTableValidateConstraintStmt",
+		"AlterIndexAttachPartitionStmt", "PartitionChildIndexStmt":
 		return true
 	case "SelectStmt":
 		return sub != "select_into"
@@ -167,6 +168,8 @@ func classifyOutOfModelConstruct(tag, sub string) (string, bool) {
 		return "check_constraint", true
 	case "CreateDomainStmt":
 		return "domain_type", true
+	case "CreatePartitionChildStmt":
+		return "partition_child_table", true
 	case "DropStmt":
 		return classifyOutOfModelDropSubKind(sub)
 	default:

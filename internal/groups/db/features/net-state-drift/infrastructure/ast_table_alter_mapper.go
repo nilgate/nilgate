@@ -6,10 +6,14 @@ import (
 )
 
 func mapCreateStmt(file string, line int, st *pg_query.CreateStmt) []domain.ClassifiedStatementInput {
+	rel := st.GetRelation()
 	if len(st.GetInhRelations()) > 0 {
+		if st.GetPartbound() != nil {
+			childKey := domain.CanonicalTableKey(rel.GetSchemaname(), rel.GetRelname())
+			return []domain.ClassifiedStatementInput{{File: file, Line: line, RawTag: "CreatePartitionChildStmt", SubKind: childKey}}
+		}
 		return []domain.ClassifiedStatementInput{{File: file, Line: line, RawTag: "CreateTableInheritsStmt"}}
 	}
-	rel := st.GetRelation()
 	create := domain.CreateTableStmt{
 		Line:          line,
 		Schema:        rel.GetSchemaname(),
@@ -117,6 +121,9 @@ func mapForeignConstraintNode(c *pg_query.Constraint, cols []string) domain.Tabl
 }
 
 func mapAlterTableStmt(file string, line int, st *pg_query.AlterTableStmt) []domain.ClassifiedStatementInput {
+	if st.GetObjtype() == pg_query.ObjectType_OBJECT_INDEX {
+		return mapAlterIndexAttachPartition(file, line, st)
+	}
 	if st.GetObjtype() != pg_query.ObjectType_OBJECT_TABLE {
 		return []domain.ClassifiedStatementInput{{File: file, Line: line, RawTag: "AlterTableUnsupportedAction"}}
 	}
@@ -190,4 +197,26 @@ func mapAlterTableCmd(file string, line int, cmd *pg_query.AlterTableCmd) ([]dom
 	default:
 		return nil, []domain.ClassifiedStatementInput{{File: file, Line: line, RawTag: "AlterTableUnsupportedAction"}}
 	}
+}
+
+func mapAlterIndexAttachPartition(file string, line int, st *pg_query.AlterTableStmt) []domain.ClassifiedStatementInput {
+	cmds := st.GetCmds()
+	if len(cmds) == 0 {
+		return []domain.ClassifiedStatementInput{{File: file, Line: line, RawTag: "AlterTableUnsupportedAction"}}
+	}
+	out := make([]domain.ClassifiedStatementInput, 0, len(cmds))
+	for _, cmdNode := range cmds {
+		cmd := cmdNode.GetAlterTableCmd()
+		if cmd == nil || cmd.GetSubtype() != pg_query.AlterTableType_AT_AttachPartition {
+			return []domain.ClassifiedStatementInput{{File: file, Line: line, RawTag: "AlterTableUnsupportedAction"}}
+		}
+		childKey := ""
+		if pcmd := cmd.GetDef().GetPartitionCmd(); pcmd != nil && pcmd.GetName() != nil {
+			childKey = domain.CanonicalTableKey(pcmd.GetName().GetSchemaname(), pcmd.GetName().GetRelname())
+		}
+		out = append(out, domain.ClassifiedStatementInput{
+			File: file, Line: line, RawTag: "AlterIndexAttachPartitionStmt", SubKind: childKey,
+		})
+	}
+	return out
 }

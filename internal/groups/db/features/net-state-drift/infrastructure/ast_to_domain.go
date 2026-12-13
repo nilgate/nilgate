@@ -31,7 +31,7 @@ func ConvertSQLToDomainInputs(file SQLSourceFile) SQLToDomainResult {
 	for _, st := range parsed.Statements {
 		inputs = append(inputs, mapParsedNode(file.Path, st.Line, st.Stmt)...)
 	}
-	return SQLToDomainResult{Inputs: inputs}
+	return SQLToDomainResult{Inputs: normalizePartitionChildIndexes(inputs)}
 }
 
 // MergeSQLAndOutOfBandInputs chuyển đổi và ghép nối các tệp SQL chính cùng tệp tách giao dịch outOfBandDir.
@@ -53,7 +53,39 @@ func MergeSQLAndOutOfBandInputs(mainFiles, outOfBandFiles []SQLSourceFile) SQLTo
 		}
 		merged = append(merged, res.Inputs...)
 	}
-	return SQLToDomainResult{Inputs: merged}
+	return SQLToDomainResult{Inputs: normalizePartitionChildIndexes(merged)}
+}
+
+func normalizePartitionChildIndexes(inputs []domain.ClassifiedStatementInput) []domain.ClassifiedStatementInput {
+	childTables := make(map[string]bool)
+	attachedChildIdxs := make(map[string]bool)
+	for _, in := range inputs {
+		if in.SubKind == "" {
+			continue
+		}
+		switch in.RawTag {
+		case "CreatePartitionChildStmt":
+			childTables[in.SubKind] = true
+		case "AlterIndexAttachPartitionStmt":
+			attachedChildIdxs[in.SubKind] = true
+		}
+	}
+	if len(childTables) == 0 && len(attachedChildIdxs) == 0 {
+		return inputs
+	}
+	out := slices.Clone(inputs)
+	for i, in := range out {
+		idx, ok := in.Stmt.(domain.CreateIndexStmt)
+		if !ok {
+			continue
+		}
+		tblKey := domain.CanonicalTableKey(idx.Schema, idx.Table)
+		idxKey := domain.CanonicalTableKey(idx.Schema, idx.Name)
+		if childTables[tblKey] || attachedChildIdxs[idxKey] {
+			out[i] = domain.ClassifiedStatementInput{File: in.File, Line: in.Line, RawTag: "PartitionChildIndexStmt"}
+		}
+	}
+	return out
 }
 
 func mapParsedNode(file string, line int, node *pg_query.Node) []domain.ClassifiedStatementInput {
