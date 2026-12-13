@@ -132,6 +132,9 @@ func applyGroupFindings(groupName string, findings []report.Finding, rctx groupR
 		if mode == config.ModeOff {
 			continue
 		}
+		if f.Severity == report.SeverityInfo && mode == config.ModeBlocking {
+			mode = config.ModeAdvisory
+		}
 		f.Group = groupName
 		f.Mode = string(mode)
 

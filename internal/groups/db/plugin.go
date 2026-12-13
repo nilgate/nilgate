@@ -39,7 +39,7 @@ func (p *Plugin) Name() string {
 	return "db"
 }
 
-// Run điều phối mỏng luồng kiểm tra đồ thị migration, bất biến lịch sử và cú pháp SQL mục tiêu.
+// Run điều phối mỏng luồng kiểm tra đồ thị migration, bất biến lịch sử, drift, tx-refs, lock và RLS.
 func (p *Plugin) Run(ctx context.Context, req engine.RunRequest) engine.GroupResult {
 	if ctx != nil && ctx.Err() != nil {
 		return engine.GroupResult{
@@ -53,42 +53,55 @@ func (p *Plugin) Run(ctx context.Context, req engine.RunRequest) engine.GroupRes
 	loader := infrastructure.NewFSRepoLoader(req.WorkDir, dbPolicy.OutOfBandDir)
 	uc := application.NewVerifyMigrationGraph(loader)
 
+	hasDiff := req.ChangedFiles != nil
 	verifyOut := uc.Execute(ctx, application.VerifyGraphInput{
 		MigrationsDir: dbPolicy.MigrationsDir,
 		OutOfBandDir:  dbPolicy.OutOfBandDir,
 		ORMProfile:    domain.ORMProfile(dbPolicy.ORMProfile),
 		BaseRef:       req.BaseRef,
-		HasDiffScope:  req.ChangedFiles != nil,
+		HasDiffScope:  hasDiff,
 		Changes:       mapGitChangesToDomain(req.ChangedDetails),
 		ChangedFiles:  sortedMapKeys(req.ChangedFiles),
 	})
 
 	mapped := presentation.MapVerifyOutput(ctx, req.WorkDir, req.Lang, verifyOut)
 	driftMapped := runNetStateDrift(ctx, req.WorkDir, req.Lang, dbPolicy.OutOfBandDir, verifyOut, mapped.Incomplete)
-	txRefsMapped := runTxAndRefs(ctx, req.WorkDir, req.Lang, dbPolicy, verifyOut, mapped.Incomplete, req.ChangedFiles != nil)
+	txRefsMapped := runTxAndRefs(ctx, req.WorkDir, req.Lang, dbPolicy, verifyOut, mapped.Incomplete, hasDiff)
 	lockMapped := runAuxiliaryLockLinter(ctx, req.WorkDir, req.Lang, req.Config, verifyOut, txRefsMapped.KnownPartitionedTables, mapped.Incomplete)
 	if lockMapped.Err != nil {
 		return engine.GroupResult{Group: p.Name(), Err: lockMapped.Err}
 	}
+	rlsMapped := runRLSGuard(ctx, req.WorkDir, req.Lang, dbPolicy, req.BaseRef, verifyOut, mapped.Incomplete, hasDiff)
 
-	findings := make([]report.Finding, 0, len(mapped.Findings)+len(driftMapped.Findings)+len(txRefsMapped.Findings)+len(lockMapped.Findings))
-	findings = append(findings, mapped.Findings...)
-	findings = append(findings, driftMapped.Findings...)
-	findings = append(findings, txRefsMapped.Findings...)
-	findings = append(findings, lockMapped.Findings...)
-
-	gaps := make([]report.CoverageGap, 0, len(driftMapped.CoverageGaps)+len(txRefsMapped.CoverageGaps)+len(lockMapped.CoverageGaps))
-	gaps = append(gaps, driftMapped.CoverageGaps...)
-	gaps = append(gaps, txRefsMapped.CoverageGaps...)
-	gaps = append(gaps, lockMapped.CoverageGaps...)
-
-	incomplete := mapped.Incomplete || driftMapped.Incomplete || txRefsMapped.Incomplete || lockMapped.Incomplete
-	reason := mergeIncompleteReasons(
-		mergeIncompleteReasons(mapped.IncompleteReason, driftMapped.IncompleteReason),
-		mergeIncompleteReasons(txRefsMapped.IncompleteReason, lockMapped.IncompleteReason),
+	return assembleDBGroupResult(p.Name(),
+		groupPart{mapped.Findings, nil, mapped.Incomplete, mapped.IncompleteReason},
+		groupPart{driftMapped.Findings, driftMapped.CoverageGaps, driftMapped.Incomplete, driftMapped.IncompleteReason},
+		groupPart{txRefsMapped.Findings, txRefsMapped.CoverageGaps, txRefsMapped.Incomplete, txRefsMapped.IncompleteReason},
+		groupPart{lockMapped.Findings, lockMapped.CoverageGaps, lockMapped.Incomplete, lockMapped.IncompleteReason},
+		groupPart{rlsMapped.Findings, nil, rlsMapped.Incomplete, rlsMapped.IncompleteReason},
 	)
+}
+
+type groupPart struct {
+	findings         []report.Finding
+	gaps             []report.CoverageGap
+	incomplete       bool
+	incompleteReason string
+}
+
+func assembleDBGroupResult(group string, parts ...groupPart) engine.GroupResult {
+	var findings []report.Finding
+	var gaps []report.CoverageGap
+	incomplete := false
+	reason := ""
+	for _, pt := range parts {
+		findings = append(findings, pt.findings...)
+		gaps = append(gaps, pt.gaps...)
+		incomplete = incomplete || pt.incomplete
+		reason = mergeIncompleteReasons(reason, pt.incompleteReason)
+	}
 	return engine.GroupResult{
-		Group:            p.Name(),
+		Group:            group,
 		Findings:         findings,
 		CoverageGaps:     gaps,
 		Incomplete:       incomplete,

@@ -3,11 +3,11 @@ package infrastructure
 import (
 	"bytes"
 	"context"
-	"io"
 	"os/exec"
-	"strconv"
 	"strings"
 )
+
+const gitLsTreeChunkSize = 256
 
 type gitTreeEntry struct {
 	mode    string
@@ -16,38 +16,42 @@ type gitTreeEntry struct {
 	path    string
 }
 
+type namedSQLBlob struct {
+	relPath string
+	oid     string
+	raw     []byte
+}
+
 func hasSupabaseConfigInGit(ctx context.Context, workDir, baseSHA string) (bool, error) {
-	dirEntry, found, err := lsGitTreeEntry(ctx, workDir, baseSHA, supabaseDirName)
-	if err != nil || !found {
+	dirEntries, err := lsGitTreeEntriesMap(ctx, workDir, baseSHA, []string{supabaseDirName})
+	if err != nil {
 		return false, err
 	}
-	if dirEntry.objType != "tree" || dirEntry.mode != "040000" {
+	dirEntry, ok := dirEntries[supabaseDirName]
+	if !ok || dirEntry.objType != "tree" || dirEntry.mode != "040000" {
 		return false, nil
 	}
-	entry, found, err := lsGitTreeEntry(ctx, workDir, baseSHA, supabaseConfigRelPath)
-	if err != nil || !found {
+	fileEntries, err := lsGitTreeEntriesMap(ctx, workDir, baseSHA, []string{supabaseConfigRelPath})
+	if err != nil {
 		return false, err
 	}
-	return isRegularGitBlob(entry), nil
+	fileEntry, ok := fileEntries[supabaseConfigRelPath]
+	if !ok {
+		return false, nil
+	}
+	return isRegularGitBlob(fileEntry), nil
 }
 
 func scanGitSQLHistory(ctx context.Context, workDir, baseSHA string, paths []string) (bool, error) {
-	for _, relPath := range paths {
+	blobs, err := loadGitRegularBlobsBatch(ctx, workDir, baseSHA, paths)
+	if err != nil {
+		return false, err
+	}
+	for _, b := range blobs {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
-		cleanRel, err := validateCleanRepoPath(relPath)
-		if err != nil {
-			return false, err
-		}
-		raw, found, err := readGitRegularBlob(ctx, workDir, baseSHA, cleanRel)
-		if err != nil {
-			return false, err
-		}
-		if !found {
-			continue
-		}
-		hit, err := sqlContainsRLSActivation(cleanRel, string(raw))
+		hit, err := sqlContainsRLSActivation(b.relPath, string(b.raw))
 		if err != nil || hit {
 			return hit, err
 		}
@@ -55,101 +59,73 @@ func scanGitSQLHistory(ctx context.Context, workDir, baseSHA string, paths []str
 	return false, nil
 }
 
-func readGitRegularBlob(ctx context.Context, workDir, baseSHA, cleanRel string) ([]byte, bool, error) {
-	if err := checkGitParentDirs(ctx, workDir, baseSHA, cleanRel); err != nil {
-		return nil, false, err
+func loadGitRegularBlobsBatch(ctx context.Context, workDir, baseSHA string, paths []string) ([]namedSQLBlob, error) {
+	if len(paths) == 0 {
+		return nil, nil
 	}
-	entry, found, err := lsGitTreeEntry(ctx, workDir, baseSHA, cleanRel)
-	if err != nil || !found {
-		return nil, false, err
-	}
-	if !isRegularGitBlob(entry) {
-		return nil, false, errUnsafeSQLFile
-	}
-	sizeRaw, err := runGitCommandBytes(ctx, workDir, "cat-file", "-s", entry.oid)
+	cleanPaths, parentsByDepth, err := prepareGitBatchQueries(paths)
 	if err != nil {
-		return nil, false, errGitTreeReadFailed
+		return nil, err
 	}
-	size, err := strconv.ParseInt(strings.TrimSpace(string(sizeRaw)), 10, 64)
-	if err != nil || size < 0 {
-		return nil, false, errGitTreeReadFailed
-	}
-	if size > maxRLSFileBytes {
-		return nil, false, errSQLFileTooLarge
-	}
-	raw, err := readGitBlobLimited(ctx, workDir, entry.oid)
-	if err != nil {
-		return nil, false, err
-	}
-	return raw, true, nil
-}
-
-func checkGitParentDirs(ctx context.Context, workDir, baseSHA, cleanRel string) error {
-	parts := strings.Split(cleanRel, "/")
-	for i := 0; i < len(parts)-1; i++ {
-		prefix := strings.Join(parts[:i+1], "/")
-		entry, found, err := lsGitTreeEntry(ctx, workDir, baseSHA, prefix)
+	for _, levelDirs := range parentsByDepth {
+		parentEntries, err := lsGitTreeEntriesMap(ctx, workDir, baseSHA, levelDirs)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if !found {
-			return nil
-		}
-		if entry.objType != "tree" || entry.mode != "040000" {
-			return errUnsafeSQLFile
+		for _, dir := range levelDirs {
+			if entry, ok := parentEntries[dir]; ok && (entry.objType != "tree" || entry.mode != "040000") {
+				return nil, errUnsafeSQLFile
+			}
 		}
 	}
-	return nil
+	fileEntries, err := lsGitTreeEntriesMap(ctx, workDir, baseSHA, cleanPaths)
+	if err != nil {
+		return nil, err
+	}
+
+	var targets []namedSQLBlob
+	for _, cleanRel := range cleanPaths {
+		entry, ok := fileEntries[cleanRel]
+		if !ok {
+			continue
+		}
+		if !isRegularGitBlob(entry) {
+			return nil, errUnsafeSQLFile
+		}
+		targets = append(targets, namedSQLBlob{relPath: cleanRel, oid: entry.oid})
+	}
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	if err := fetchGitBlobsBatch(ctx, workDir, targets); err != nil {
+		return nil, err
+	}
+	return targets, nil
 }
 
-func lsGitTreeEntry(ctx context.Context, workDir, baseSHA, relPath string) (gitTreeEntry, bool, error) {
-	if !isValidHexOID(baseSHA) {
-		return gitTreeEntry{}, false, errGitTreeReadFailed
+func prepareGitBatchQueries(paths []string) ([]string, [][]string, error) {
+	cleanPaths := make([]string, 0, len(paths))
+	parentSet := make(map[string]bool)
+	var byDepth [][]string
+	for _, relPath := range paths {
+		cleanRel, err := validateCleanRepoPath(relPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		cleanPaths = append(cleanPaths, cleanRel)
+		parts := strings.Split(cleanRel, "/")
+		for i := 0; i < len(parts)-1; i++ {
+			for len(byDepth) <= i {
+				byDepth = append(byDepth, nil)
+			}
+			prefix := strings.Join(parts[:i+1], "/")
+			if !parentSet[prefix] {
+				parentSet[prefix] = true
+				byDepth[i] = append(byDepth[i], prefix)
+			}
+		}
 	}
-	out, err := runGitCommandBytes(ctx, workDir, "--literal-pathspecs", "ls-tree", "-z", baseSHA, "--", relPath)
-	if err != nil {
-		return gitTreeEntry{}, false, errGitTreeReadFailed
-	}
-	rawEntry := bytes.TrimSuffix(out, []byte{0})
-	if len(rawEntry) == 0 {
-		return gitTreeEntry{}, false, nil
-	}
-	if idx := bytes.IndexByte(rawEntry, 0); idx >= 0 {
-		rawEntry = rawEntry[:idx]
-	}
-	meta, entryPath, ok := strings.Cut(string(rawEntry), "\t")
-	if !ok || entryPath != relPath {
-		return gitTreeEntry{}, false, nil
-	}
-	fields := strings.Fields(meta)
-	if len(fields) != 3 {
-		return gitTreeEntry{}, false, errGitTreeReadFailed
-	}
-	return gitTreeEntry{mode: fields[0], objType: fields[1], oid: fields[2], path: entryPath}, true, nil
-}
-
-func readGitBlobLimited(ctx context.Context, workDir, oid string) ([]byte, error) {
-	if !isValidHexOID(oid) {
-		return nil, errGitTreeReadFailed
-	}
-	// #nosec G204 -- lệnh git khóa cứng và oid đã xác thực chuỗi hex hợp lệ
-	cmd := exec.CommandContext(ctx, "git", "-C", workDir, "cat-file", "blob", oid)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, errGitTreeReadFailed
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, errGitTreeReadFailed
-	}
-	data, readErr := io.ReadAll(io.LimitReader(stdout, maxRLSFileBytes+1))
-	waitErr := cmd.Wait()
-	if readErr != nil || waitErr != nil {
-		return nil, errGitTreeReadFailed
-	}
-	if int64(len(data)) > maxRLSFileBytes {
-		return nil, errSQLFileTooLarge
-	}
-	return data, nil
+	return cleanPaths, byDepth, nil
 }
 
 func runGitCommandBytes(ctx context.Context, workDir string, subArgs ...string) ([]byte, error) {
@@ -162,21 +138,4 @@ func runGitCommandBytes(ctx context.Context, workDir string, subArgs ...string) 
 		return nil, err
 	}
 	return stdout.Bytes(), nil
-}
-
-func isRegularGitBlob(entry gitTreeEntry) bool {
-	return entry.objType == "blob" && (entry.mode == "100644" || entry.mode == "100755") && isValidHexOID(entry.oid)
-}
-
-func isValidHexOID(oid string) bool {
-	if len(oid) != 40 && len(oid) != 64 {
-		return false
-	}
-	for i := 0; i < len(oid); i++ {
-		c := oid[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
 }
