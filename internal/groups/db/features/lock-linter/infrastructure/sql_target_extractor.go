@@ -9,11 +9,16 @@ import (
 
 // SQLStmtTarget mô tả đối tượng bảng/thao tác tại một dải dòng SQL trích bằng pgparse WASM.
 type SQLStmtTarget struct {
-	StartLine int
-	EndLine   int
-	Schema    string
-	Table     string
-	Operation string
+	StartLine     int
+	EndLine       int
+	Schema        string
+	Table         string
+	Operation     string
+	IndexName     string
+	Columns       []string
+	IsUnique      bool
+	OnOnly        bool
+	IsPartitioned bool
 }
 
 // ExtractSQLTargets trích danh sách dải dòng -> (Schema, Table, Operation) từ nội dung SQL bằng pgparse WASM.
@@ -24,22 +29,13 @@ func ExtractSQLTargets(sqlText string) []SQLStmtTarget {
 	}
 	out := make([]SQLStmtTarget, 0, len(parsed.Statements))
 	for _, ps := range parsed.Statements {
-		schema, table, op := extractNodeTarget(ps.Stmt)
-		if table == "" && op == "" {
+		t, ok := extractNodeTarget(ps.Stmt)
+		if !ok {
 			continue
 		}
-		startLine := max(ps.Line, 1)
-		endLine := lineAtOffset(sqlText, ps.EndOffset)
-		if endLine < startLine {
-			endLine = startLine
-		}
-		out = append(out, SQLStmtTarget{
-			StartLine: startLine,
-			EndLine:   endLine,
-			Schema:    schema,
-			Table:     table,
-			Operation: op,
-		})
+		t.StartLine = max(ps.Line, 1)
+		t.EndLine = max(lineAtOffset(sqlText, ps.EndOffset), t.StartLine)
+		out = append(out, t)
 	}
 	return out
 }
@@ -54,35 +50,52 @@ func MatchTargetForLine(targets []SQLStmtTarget, line int) (schema, table, opera
 	return "", "", ""
 }
 
-func extractNodeTarget(node *pg_query.Node) (string, string, string) {
+func extractNodeTarget(node *pg_query.Node) (SQLStmtTarget, bool) {
 	if node == nil {
-		return "", "", ""
+		return SQLStmtTarget{}, false
 	}
 	switch n := node.Node.(type) {
 	case *pg_query.Node_IndexStmt:
 		rel := n.IndexStmt.GetRelation()
-		return normTargetSchema(rel.GetSchemaname()), rel.GetRelname(), "create_index"
+		var cols []string
+		for _, p := range n.IndexStmt.GetIndexParams() {
+			if elem := p.GetIndexElem(); elem != nil && elem.GetName() != "" {
+				cols = append(cols, elem.GetName())
+			}
+		}
+		return SQLStmtTarget{
+			Schema: normTargetSchema(rel.GetSchemaname()), Table: rel.GetRelname(), Operation: "create_index",
+			IndexName: n.IndexStmt.GetIdxname(), Columns: cols, IsUnique: n.IndexStmt.GetUnique(),
+			OnOnly: rel != nil && !rel.GetInh(),
+		}, true
 	case *pg_query.Node_AlterTableStmt:
 		rel := n.AlterTableStmt.GetRelation()
-		return normTargetSchema(rel.GetSchemaname()), rel.GetRelname(), "alter_table"
+		return SQLStmtTarget{Schema: normTargetSchema(rel.GetSchemaname()), Table: rel.GetRelname(), Operation: "alter_table"}, true
 	case *pg_query.Node_CreateStmt:
 		rel := n.CreateStmt.GetRelation()
-		return normTargetSchema(rel.GetSchemaname()), rel.GetRelname(), "create_table"
+		return SQLStmtTarget{
+			Schema: normTargetSchema(rel.GetSchemaname()), Table: rel.GetRelname(), Operation: "create_table",
+			IsPartitioned: n.CreateStmt.GetPartspec() != nil,
+		}, true
 	case *pg_query.Node_DropStmt:
-		return extractDropTarget(n.DropStmt)
+		s, tbl, op := extractDropTarget(n.DropStmt)
+		if tbl == "" && op == "" {
+			return SQLStmtTarget{}, false
+		}
+		return SQLStmtTarget{Schema: s, Table: tbl, Operation: op}, true
 	case *pg_query.Node_ReindexStmt:
 		if rel := n.ReindexStmt.GetRelation(); rel != nil {
-			return normTargetSchema(rel.GetSchemaname()), rel.GetRelname(), "reindex"
+			return SQLStmtTarget{Schema: normTargetSchema(rel.GetSchemaname()), Table: rel.GetRelname(), Operation: "reindex"}, true
 		}
-		return "public", n.ReindexStmt.GetName(), "reindex"
+		return SQLStmtTarget{Schema: "public", Table: n.ReindexStmt.GetName(), Operation: "reindex"}, true
 	case *pg_query.Node_TruncateStmt:
 		for _, r := range n.TruncateStmt.GetRelations() {
 			if rv := r.GetRangeVar(); rv != nil {
-				return normTargetSchema(rv.GetSchemaname()), rv.GetRelname(), "truncate"
+				return SQLStmtTarget{Schema: normTargetSchema(rv.GetSchemaname()), Table: rv.GetRelname(), Operation: "truncate"}, true
 			}
 		}
 	}
-	return "", "", ""
+	return SQLStmtTarget{}, false
 }
 
 func extractDropTarget(ds *pg_query.DropStmt) (string, string, string) {

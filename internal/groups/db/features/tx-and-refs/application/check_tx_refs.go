@@ -38,6 +38,7 @@ func (uc *CheckTxAndReferences) Execute(ctx context.Context, in CheckTxRefsInput
 	knownPart := clonePartitionMap(in.KnownPartitionedTables)
 	uc.collectHistoryPartitions(ctx, in.HistorySQLPaths, knownPart, &out)
 	effectiveOps, remainingRefs := uc.processTargetFiles(ctx, in, knownPart, &out)
+	out.KnownPartitionedTables = knownPart
 	if len(domain.ResolveNetDestructiveChanges(effectiveOps)) == 0 {
 		return out
 	}

@@ -28,13 +28,18 @@ type SubtoolRunResult struct {
 	TimedOut      bool
 }
 
-// TargetLineSpan ánh xạ dải dòng SQL sang đối tượng (Schema, Table, Operation).
+// TargetLineSpan ánh xạ dải dòng SQL sang đối tượng (Schema, Table, Operation) và metadata phân vùng/chỉ mục.
 type TargetLineSpan struct {
-	StartLine int
-	EndLine   int
-	Schema    string
-	Table     string
-	Operation string
+	StartLine     int
+	EndLine       int
+	Schema        string
+	Table         string
+	Operation     string
+	IndexName     string
+	Columns       []string
+	IsUnique      bool
+	OnOnly        bool
+	IsPartitioned bool
 }
 
 // LockLinterPort là cổng hạ tầng đọc tệp SQL, chạy Squawk cô lập và trích đối tượng bảng theo dòng.
@@ -46,10 +51,13 @@ type LockLinterPort interface {
 
 // RunLockLinterInput dữ liệu đầu vào cho use case RunAuxiliaryLockLinter.
 type RunLockLinterInput struct {
-	Enabled             bool
-	TargetFiles         []string
-	ExplicitPolicyRules map[string]bool
-	NonDrizzleProfile   string
+	Enabled                bool
+	TargetFiles            []string
+	ExplicitPolicyRules    map[string]bool
+	NonDrizzleProfile      string
+	KnownPartitionedTables map[string]bool
+	OutOfBandDir           string
+	FileStepTags           map[string]string
 }
 
 // LockLintFinding phát hiện khóa bảng đã chuẩn hóa sang danh mục 26 quy tắc NG-DB-SQK-*.
@@ -62,14 +70,20 @@ type LockLintFinding struct {
 	Schema    string
 	Table     string
 	Operation string
+	IndexName string
+	Columns   []string
+	IsUnique  bool
 }
 
 // RunLockLinterOutput kết quả tổng hợp từ bộ kiểm tra khóa bảng phụ trợ Squawk.
 type RunLockLinterOutput struct {
-	Findings          []LockLintFinding
-	NonDrizzleProfile string
-	ScrubbedCount     int
-	Incomplete        bool
-	IncompleteReason  string
-	Err               error
+	Findings               []LockLintFinding
+	NonDrizzleProfile      string
+	KnownPartitionedTables map[string]bool
+	OutOfBandDir           string
+	FileStepTags           map[string]string
+	ScrubbedCount          int
+	Incomplete             bool
+	IncompleteReason       string
+	Err                    error
 }

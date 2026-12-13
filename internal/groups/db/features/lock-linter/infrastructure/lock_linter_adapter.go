@@ -107,6 +107,7 @@ func (a *FSLockLinterAdapter) ExtractTargets(sqlText string) []application.Targe
 	for i, t := range raw {
 		out[i] = application.TargetLineSpan{
 			StartLine: t.StartLine, EndLine: t.EndLine, Schema: t.Schema, Table: t.Table, Operation: t.Operation,
+			IndexName: t.IndexName, Columns: t.Columns, IsUnique: t.IsUnique, OnOnly: t.OnOnly, IsPartitioned: t.IsPartitioned,
 		}
 	}
 	return out

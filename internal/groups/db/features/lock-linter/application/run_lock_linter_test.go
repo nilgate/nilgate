@@ -59,6 +59,30 @@ func TestRunAuxiliaryLockLinter_ScrubDedupFilterAndTargets(t *testing.T) {
 			t.Fatalf("phải khử trùng còn 1 NG-DB-SQK-R02 gắn bảng orders: %+v", out.Findings)
 		}
 	})
+
+	t.Run("ON ONLY trên bảng cha phân vùng triệt tiêu NG-DB-SQK-R01 giả, còn trên bảng thường vẫn giữ cảnh báo", func(t *testing.T) {
+		port := &fakeLockLinterPort{
+			files: map[string][]byte{
+				"drizzle/0002.sql": []byte("CREATE INDEX idx_ev_ts ON ONLY public.events (ts);\nCREATE INDEX idx_u_email ON ONLY public.users (email);\n"),
+			},
+			squawkRes: SubtoolRunResult{Issues: []RawLintIssue{
+				{File: "drizzle/0002.sql", StartLine: 1, EndLine: 1, Column: 1, RuleName: "require-concurrent-index-creation"},
+				{File: "drizzle/0002.sql", StartLine: 2, EndLine: 2, Column: 1, RuleName: "require-concurrent-index-creation"},
+			}},
+			targets: []TargetLineSpan{
+				{StartLine: 1, EndLine: 1, Schema: "public", Table: "events", Operation: "create_index", IndexName: "idx_ev_ts", Columns: []string{"ts"}, OnOnly: true},
+				{StartLine: 2, EndLine: 2, Schema: "public", Table: "users", Operation: "create_index", IndexName: "idx_u_email", Columns: []string{"email"}, OnOnly: true},
+			},
+		}
+		out := NewRunAuxiliaryLockLinter(port).Execute(context.Background(), RunLockLinterInput{
+			Enabled:                true,
+			TargetFiles:            []string{"drizzle/0002.sql"},
+			KnownPartitionedTables: map[string]bool{"public.events": true},
+		})
+		if len(out.Findings) != 1 || out.Findings[0].Table != "users" || out.Findings[0].IndexName != "idx_u_email" {
+			t.Fatalf("ON ONLY trên bảng cha phân vùng phải bỏ qua và chỉ giữ cảnh báo trên bảng thường users: %+v", out.Findings)
+		}
+	})
 }
 
 func TestRunAuxiliaryLockLinter_TC027TC028AndGuards(t *testing.T) {

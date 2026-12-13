@@ -63,14 +63,15 @@ type TxFileViolation struct {
 
 // CheckTxRefsOutput kết quả tổng hợp từ máy trạng thái giao dịch và bộ kiểm tham chiếu tồn đọng.
 type CheckTxRefsOutput struct {
-	OutOfBandDir        string
-	TxViolations        []TxFileViolation
-	RunnerTxClosedNotes []domain.RunnerTxClosedNote
-	StaleRefResult      domain.StaleRefEvalResult
-	ParseFailures       []SQLParseFailure
-	SQLSnapshotCovered  bool
-	TSSnapshotCovered   bool
-	TSScannedFileCount  int
-	Incomplete          bool
-	IncompleteReasons   []string
+	OutOfBandDir           string
+	KnownPartitionedTables map[string]bool
+	TxViolations           []TxFileViolation
+	RunnerTxClosedNotes    []domain.RunnerTxClosedNote
+	StaleRefResult         domain.StaleRefEvalResult
+	ParseFailures          []SQLParseFailure
+	SQLSnapshotCovered     bool
+	TSSnapshotCovered      bool
+	TSScannedFileCount     int
+	Incomplete             bool
+	IncompleteReasons      []string
 }

@@ -112,6 +112,49 @@ func TestPlugin_Squawk_TC027TamperedAndTC028Missing(t *testing.T) {
 	})
 }
 
+func TestPlugin_Squawk_TC023PartitionedParentThreeStepZeroLoop(t *testing.T) {
+	t.Run("TC-023 với squawk.enabled=true: Vòng 1 báo NG-DB-SQK-R01 gợi ý 3 bước ON ONLY; Vòng 2 áp đúng 3 bước đạt PASS mã 0", func(t *testing.T) {
+		if _, err := findRepoSquawkBinary(t); err != nil {
+			t.Skip("chưa cài binary Squawk v2.75.0 trên máy kiểm thử")
+		}
+		repo := initDBTestRepo(t)
+		writeDriftFile(t, repo, "nilgate.yaml", "version: \"0\"\ndefaultMode: blocking\ngroups:\n  db:\n    migrationsDir: drizzle\n    outOfBandDir: drizzle/out-of-band\n")
+		baseSnap := `{"id":"s0","prevId":"00000000-0000-0000-0000-000000000000","version":"7","dialect":"postgresql","tables":{"public.events":{"name":"events","schema":"public","columns":{"id":{"name":"id","type":"bigint","notNull":true},"created_at":{"name":"created_at","type":"timestamp with time zone","notNull":true}}}}}`
+		writeDriftFile(t, repo, "drizzle/meta/_journal.json", `{"version":"7","dialect":"postgresql","entries":[{"idx":0,"version":"7","when":1,"tag":"0000_events","breakpoints":true}]}`)
+		writeDriftFile(t, repo, "drizzle/meta/0000_snapshot.json", baseSnap)
+		writeDriftFile(t, repo, "drizzle/0000_events.sql", "SET lock_timeout = '2s';\nCREATE TABLE \"public\".\"events\" (\"id\" bigint NOT NULL, \"created_at\" timestamptz NOT NULL) PARTITION BY RANGE (\"created_at\");\nCREATE TABLE \"public\".\"events_2026\" PARTITION OF \"public\".\"events\" FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');\n")
+		runDBGit(t, repo, "add", ".")
+		runDBGit(t, repo, "commit", "-q", "-m", "base partitioned events")
+		runDBGit(t, repo, "checkout", "-q", "-b", "feat/events-idx")
+
+		targetSnap := `{"id":"s1","prevId":"s0","version":"7","dialect":"postgresql","tables":{"public.events":{"name":"events","schema":"public","columns":{"id":{"name":"id","type":"bigint","notNull":true},"created_at":{"name":"created_at","type":"timestamp with time zone","notNull":true}},"indexes":{"idx_events_ts":{"name":"idx_events_ts","isUnique":false,"method":"btree","columns":[{"expression":"created_at","isExpression":false,"asc":true,"nulls":"last"}]}}}}}`
+		writeDriftFile(t, repo, "drizzle/meta/_journal.json", `{"version":"7","dialect":"postgresql","entries":[{"idx":0,"version":"7","when":1,"tag":"0000_events","breakpoints":true},{"idx":1,"version":"7","when":2,"tag":"0001_events_idx","breakpoints":true}]}`)
+		writeDriftFile(t, repo, "drizzle/meta/0001_snapshot.json", targetSnap)
+		writeDriftFile(t, repo, "drizzle/0001_events_idx.sql", "SET lock_timeout = '2s';\nCREATE INDEX \"idx_events_ts\" ON \"public\".\"events\" (\"created_at\");\n")
+
+		rep1 := runHarmonyDiffEngine(t, repo)
+		var r01Hint string
+		for _, f := range rep1.Findings {
+			if f.RuleID == "NG-DB-SQK-R01" {
+				r01Hint = f.SafeFixHint
+			}
+		}
+		if rep1.ExitCode != exitcode.Fail || !strings.Contains(r01Hint, "ON ONLY") || !strings.Contains(r01Hint, "ATTACH PARTITION") ||
+			strings.Contains(r01Hint, `CONCURRENTLY "idx_events_ts" ON "public"."events"`) {
+			t.Fatalf("Vòng 1 phải báo NG-DB-SQK-R01 kèm gợi ý 3 bước ON ONLY -> ATTACH: exit=%d findings=%+v", rep1.ExitCode, rep1.Findings)
+		}
+
+		writeDriftFile(t, repo, "drizzle/0001_events_idx.sql", "SET lock_timeout = '2s';\nCREATE INDEX \"idx_events_ts\" ON ONLY \"public\".\"events\" (\"created_at\");\n")
+		writeDriftFile(t, repo, "drizzle/out-of-band/0001_events_idx_oob_indexes.sql",
+			"SET lock_timeout = '2s';\n--> statement-breakpoint\nCREATE INDEX CONCURRENTLY \"idx_events_ts_2026\" ON \"public\".\"events_2026\" (\"created_at\");\n--> statement-breakpoint\nALTER INDEX \"public\".\"idx_events_ts\" ATTACH PARTITION \"public\".\"idx_events_ts_2026\";\n")
+
+		rep2 := runHarmonyDiffEngine(t, repo)
+		if rep2.ExitCode != exitcode.Pass || len(rep2.Findings) != 0 {
+			t.Fatalf("Vòng 2 áp đúng 3 bước với squawk.enabled=true phải PASS 0 findings: exit=%d findings=%+v", rep2.ExitCode, rep2.Findings)
+		}
+	})
+}
+
 func findRepoSquawkBinary(t *testing.T) (string, error) {
 	t.Helper()
 	name := expectedPlatformSquawkName()

@@ -20,9 +20,15 @@ func NewRunAuxiliaryLockLinter(port LockLinterPort) *RunAuxiliaryLockLinter {
 	return &RunAuxiliaryLockLinter{port: port}
 }
 
-// Execute thực thi kiểm tra khóa bảng phụ trợ tuân thủ BR-005, BR-012, BR-026 và BR-035.
+// Execute thực thi kiểm tra khóa bảng phụ trợ tuân thủ BR-005, BR-012, BR-022, BR-026 và BR-035.
 func (uc *RunAuxiliaryLockLinter) Execute(ctx context.Context, in RunLockLinterInput) RunLockLinterOutput {
-	out := RunLockLinterOutput{NonDrizzleProfile: strings.TrimSpace(in.NonDrizzleProfile)}
+	knownPart := normalizePartitionedTables(in.KnownPartitionedTables)
+	out := RunLockLinterOutput{
+		NonDrizzleProfile:      strings.TrimSpace(in.NonDrizzleProfile),
+		KnownPartitionedTables: knownPart,
+		OutOfBandDir:           in.OutOfBandDir,
+		FileStepTags:           in.FileStepTags,
+	}
 	if ctx != nil && ctx.Err() != nil {
 		out.Incomplete, out.IncompleteReason = true, "lock-linter verification cancelled"
 		return out
@@ -55,7 +61,7 @@ func (uc *RunAuxiliaryLockLinter) Execute(ctx context.Context, in RunLockLinterI
 		return out
 	}
 
-	out.Findings = uc.normalizeIssues(runRes.Issues, in.ExplicitPolicyRules, sqlByFile)
+	out.Findings = uc.normalizeIssues(runRes.Issues, in.ExplicitPolicyRules, sqlByFile, knownPart)
 	return out
 }
 
@@ -86,7 +92,7 @@ func (uc *RunAuxiliaryLockLinter) prepareSanitizedFiles(
 }
 
 func (uc *RunAuxiliaryLockLinter) normalizeIssues(
-	issues []RawLintIssue, explicitRules map[string]bool, sqlByFile map[string]string,
+	issues []RawLintIssue, explicitRules map[string]bool, sqlByFile map[string]string, knownPart map[string]bool,
 ) []LockLintFinding {
 	seen := make(map[string]bool, len(issues))
 	targetsCache := make(map[string][]TargetLineSpan)
@@ -107,12 +113,18 @@ func (uc *RunAuxiliaryLockLinter) normalizeIssues(
 		if !cached {
 			spans = uc.port.ExtractTargets(sqlByFile[iss.File])
 			targetsCache[iss.File] = spans
+			collectPartitionedSpans(spans, knownPart)
 		}
-		schema, table, op := matchSpanForLine(spans, iss.StartLine)
+		span := matchSpanForLine(spans, iss.StartLine)
+		// BR-022 & TC-023: CREATE INDEX ... ON ONLY trên bảng cha phân vùng là bước 1 chuẩn không khóa ghi phân vùng con.
+		if spec.IsIndexCreationRule && span.OnOnly && isKnownPartitioned(knownPart, span.Schema, span.Table) {
+			continue
+		}
 		findings = append(findings, LockLintFinding{
 			Spec: spec, File: iss.File,
 			StartLine: iss.StartLine, EndLine: iss.EndLine, Column: iss.Column,
-			Schema: schema, Table: table, Operation: op,
+			Schema: span.Schema, Table: span.Table, Operation: span.Operation,
+			IndexName: span.IndexName, Columns: slices.Clone(span.Columns), IsUnique: span.IsUnique,
 		})
 	}
 
@@ -126,13 +138,63 @@ func (uc *RunAuxiliaryLockLinter) normalizeIssues(
 	return findings
 }
 
-func matchSpanForLine(spans []TargetLineSpan, line int) (string, string, string) {
+func matchSpanForLine(spans []TargetLineSpan, line int) TargetLineSpan {
 	for _, s := range spans {
 		if line >= s.StartLine && line <= s.EndLine {
-			return s.Schema, s.Table, s.Operation
+			return s
 		}
 	}
-	return "", "", ""
+	return TargetLineSpan{}
+}
+
+func collectPartitionedSpans(spans []TargetLineSpan, knownPart map[string]bool) {
+	for _, s := range spans {
+		if s.IsPartitioned && s.Table != "" {
+			knownPart[canonicalTableKey(s.Schema, s.Table)] = true
+		}
+	}
+}
+
+func normalizePartitionedTables(raw map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(raw))
+	for k, ok := range raw {
+		if !ok {
+			continue
+		}
+		trimmed := strings.TrimSpace(k)
+		if trimmed == "" {
+			continue
+		}
+		if dot := strings.IndexByte(trimmed, '.'); dot >= 0 {
+			out[canonicalTableKey(trimmed[:dot], trimmed[dot+1:])] = true
+		} else {
+			out[canonicalTableKey("public", trimmed)] = true
+		}
+	}
+	return out
+}
+
+func isKnownPartitioned(known map[string]bool, schema, table string) bool {
+	if len(known) == 0 || strings.TrimSpace(table) == "" {
+		return false
+	}
+	return known[canonicalTableKey(schema, table)]
+}
+
+func canonicalTableKey(schema, table string) string {
+	s := cleanIdent(schema)
+	if s == "" {
+		s = "public"
+	}
+	return s + "." + cleanIdent(table)
+}
+
+func cleanIdent(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
+		s = strings.ReplaceAll(s[1:len(s)-1], `""`, `"`)
+	}
+	return strings.ToLower(strings.TrimSpace(s))
 }
 
 func dedupSortedPaths(paths []string) []string {

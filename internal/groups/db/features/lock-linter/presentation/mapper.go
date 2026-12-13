@@ -26,11 +26,17 @@ func MapLockLinterOutput(lang string, out application.RunLockLinterOutput) Mappe
 		IncompleteReason: out.IncompleteReason,
 		Err:              out.Err,
 	}
+	pctx := PartitionHintContext{
+		KnownPartitionedTables: out.KnownPartitionedTables,
+		OutOfBandDir:           out.OutOfBandDir,
+		FileStepTags:           out.FileStepTags,
+	}
 	for _, item := range out.Findings {
 		msg, hint := item.Spec.MessageEN, item.Spec.SafeFixHintEN
 		if isVI {
 			msg, hint = item.Spec.MessageVI, item.Spec.SafeFixHintVI
 		}
+		hint = OverridePartitionedIndexHint(item, hint, lang, pctx)
 		var target *report.TargetObject
 		if item.Table != "" || item.Operation != "" {
 			target = &report.TargetObject{

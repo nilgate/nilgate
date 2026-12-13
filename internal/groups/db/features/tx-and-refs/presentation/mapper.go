@@ -23,18 +23,20 @@ const (
 
 // MappedTxRefsResult gom danh sách Finding, CoverageGap và trạng thái INCOMPLETE của tx-and-refs.
 type MappedTxRefsResult struct {
-	Findings         []report.Finding
-	CoverageGaps     []report.CoverageGap
-	Incomplete       bool
-	IncompleteReason string
+	Findings               []report.Finding
+	CoverageGaps           []report.CoverageGap
+	KnownPartitionedTables map[string]bool
+	Incomplete             bool
+	IncompleteReason       string
 }
 
 // MapTxRefsOutput ánh xạ kết quả CheckTxAndReferences sang report.Finding và report.CoverageGap song ngữ en/vi.
 func MapTxRefsOutput(lang string, out application.CheckTxRefsOutput) MappedTxRefsResult {
 	res := MappedTxRefsResult{
-		Findings:     make([]report.Finding, 0, len(out.TxViolations)+len(out.StaleRefResult.Violations)+len(out.StaleRefResult.RollingDeployAdvisories)+len(out.ParseFailures)),
-		CoverageGaps: make([]report.CoverageGap, 0, len(out.RunnerTxClosedNotes)+len(out.StaleRefResult.DynamicRefGaps)),
-		Incomplete:   out.Incomplete,
+		Findings:               make([]report.Finding, 0, len(out.TxViolations)+len(out.StaleRefResult.Violations)+len(out.StaleRefResult.RollingDeployAdvisories)+len(out.ParseFailures)),
+		CoverageGaps:           make([]report.CoverageGap, 0, len(out.RunnerTxClosedNotes)+len(out.StaleRefResult.DynamicRefGaps)),
+		KnownPartitionedTables: out.KnownPartitionedTables,
+		Incomplete:             out.Incomplete,
 	}
 	for _, tv := range out.TxViolations {
 		res.Findings = append(res.Findings, mapTxViolationFinding(tv, out.OutOfBandDir, lang))

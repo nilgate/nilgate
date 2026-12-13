@@ -66,7 +66,7 @@ func (p *Plugin) Run(ctx context.Context, req engine.RunRequest) engine.GroupRes
 	mapped := presentation.MapVerifyOutput(ctx, req.WorkDir, req.Lang, verifyOut)
 	driftMapped := runNetStateDrift(ctx, req.WorkDir, req.Lang, dbPolicy.OutOfBandDir, verifyOut, mapped.Incomplete)
 	txRefsMapped := runTxAndRefs(ctx, req.WorkDir, req.Lang, dbPolicy, verifyOut, mapped.Incomplete, req.ChangedFiles != nil)
-	lockMapped := runAuxiliaryLockLinter(ctx, req.WorkDir, req.Lang, req.Config, verifyOut, mapped.Incomplete)
+	lockMapped := runAuxiliaryLockLinter(ctx, req.WorkDir, req.Lang, req.Config, verifyOut, txRefsMapped.KnownPartitionedTables, mapped.Incomplete)
 	if lockMapped.Err != nil {
 		return engine.GroupResult{Group: p.Name(), Err: lockMapped.Err}
 	}

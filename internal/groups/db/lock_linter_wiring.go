@@ -17,6 +17,7 @@ func runAuxiliaryLockLinter(
 	workDir, lang string,
 	cfg config.Config,
 	verifyOut mgapp.VerifyGraphOutput,
+	knownPartitioned map[string]bool,
 	graphIncomplete bool,
 ) lockpres.MappedLockLinterResult {
 	if graphIncomplete {
@@ -36,12 +37,28 @@ func runAuxiliaryLockLinter(
 	explicitRules := collectExplicitPolicyRules(cfg.Rules)
 	adapter := lockinfra.NewFSLockLinterAdapter(workDir, "", 0)
 	out := lockapp.NewRunAuxiliaryLockLinter(adapter).Execute(ctx, lockapp.RunLockLinterInput{
-		Enabled:             enabled,
-		TargetFiles:         targetFiles,
-		ExplicitPolicyRules: explicitRules,
-		NonDrizzleProfile:   nonDrizzle,
+		Enabled:                enabled,
+		TargetFiles:            targetFiles,
+		ExplicitPolicyRules:    explicitRules,
+		NonDrizzleProfile:      nonDrizzle,
+		KnownPartitionedTables: knownPartitioned,
+		OutOfBandDir:           cfg.Groups.DB.OutOfBandDir,
+		FileStepTags:           buildFileStepTagMap(verifyOut.GraphResult.Ordered),
 	})
 	return lockpres.MapLockLinterOutput(lang, out)
+}
+
+func buildFileStepTagMap(ordered []mgdomain.MigrationArtifact) map[string]string {
+	if len(ordered) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(ordered))
+	for _, art := range ordered {
+		if art.SQLPath != "" && art.Tag != "" {
+			out[art.SQLPath] = art.Tag
+		}
+	}
+	return out
 }
 
 func collectLockLinterTargetFiles(ddlTargets, oobTargets []string) []string {
