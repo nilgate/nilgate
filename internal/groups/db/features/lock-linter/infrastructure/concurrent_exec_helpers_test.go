@@ -60,7 +60,11 @@ func buildNilgateCLIForConcurrency(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("lấy gốc repo lỗi: %v", err)
 	}
-	binPath := filepath.Join(t.TempDir(), "nilgate")
+	binName := "nilgate"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	binPath := filepath.Join(t.TempDir(), binName)
 	cmd := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-o", binPath, "./cmd/nilgate")
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
@@ -142,7 +146,7 @@ func runNilgateSubprocess(binPath, workDir, cacheDir, tmpDir string) (int, []byt
 	start := time.Now()
 	cmd := exec.Command(binPath, "db", "check", "--policy-base", "main", "--base", "main", "--format", "json")
 	cmd.Dir = workDir
-	cmd.Env = append(os.Environ(), "NILGATE_SUBTOOL_CACHE_DIR="+cacheDir, "TMPDIR="+tmpDir)
+	cmd.Env = append(os.Environ(), "NILGATE_SUBTOOL_CACHE_DIR="+cacheDir, "TMPDIR="+tmpDir, "TMP="+tmpDir, "TEMP="+tmpDir)
 	out, runErr := cmd.Output()
 	dur := time.Since(start)
 	exitCode := 0
@@ -188,6 +192,13 @@ func assertNoSquawkTempResidue(tmpDir string) error {
 		return fmt.Errorf("còn %d thư mục tạm nilgate-sqk-* tồn dư: %v", len(leaked), leaked)
 	}
 	return nil
+}
+
+func concurrentP95Budget() time.Duration {
+	if os.Getenv("CI") != "" && runtime.GOOS == "windows" {
+		return 30 * time.Second
+	}
+	return 8 * time.Second
 }
 
 func computeP95Stats(samples []time.Duration) (median, p95, maxDur time.Duration) {

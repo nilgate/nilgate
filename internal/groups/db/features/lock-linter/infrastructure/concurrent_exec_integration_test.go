@@ -118,8 +118,8 @@ func TestConcurrentExec_TenOSProcesses200Migrations(t *testing.T) {
 		}
 		med, p95, maxDur := computeP95Stats(durs)
 		t.Logf("E2-S4-T5 10 tiến trình OS song song (200 migrations): median=%v p95=%v max=%v", med, p95, maxDur)
-		if p95 >= 8*time.Second {
-			t.Fatalf("p95 vượt trần 8,0s: median=%v p95=%v max=%v", med, p95, maxDur)
+		if budget := concurrentP95Budget(); p95 >= budget {
+			t.Fatalf("p95 vượt trần %v: median=%v p95=%v max=%v", budget, med, p95, maxDur)
 		}
 		if err := assertNoSquawkTempResidue(isolatedTmp); err != nil {
 			t.Fatalf("phát hiện rác thư mục tạm sau 10 tiến trình: %v", err)

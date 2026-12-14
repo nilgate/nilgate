@@ -169,7 +169,11 @@ func TestWalkingSkeleton_GroupC_TC057PerformanceAndMemory(t *testing.T) {
 
 func runTC057ColdStartSoak30(t *testing.T, repoDir string) {
 	t.Helper()
-	binPath := filepath.Join(t.TempDir(), "nilgate")
+	binName := "nilgate"
+	if runtime.GOOS == "windows" {
+		binName += ".exe"
+	}
+	binPath := filepath.Join(t.TempDir(), binName)
 	repoRoot, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatalf("lấy gốc kho: %v", err)

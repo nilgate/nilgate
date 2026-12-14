@@ -65,6 +65,9 @@ func TestSquawkRunner_TC027HashMismatchAndTC028Missing(t *testing.T) {
 }
 
 func TestSquawkRunner_MuslFallbackPathValidationTimeoutAndIsolation(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("kịch bản giả lập POSIX #!/bin/sh chỉ chạy trên Unix; Windows kiểm chứng trực tiếp qua binary Squawk thật")
+	}
 	t.Run("linux/amd64 thiếu glibc tự fallback sang musl, nhưng nếu glibc sai hash thì chặn không fallback", func(t *testing.T) {
 		cache := t.TempDir()
 		muslBody := []byte("#!/bin/sh\necho '[]'\n")

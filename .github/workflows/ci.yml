@@ -52,6 +52,9 @@ jobs:
           fi
           echo "$gobin" >> "$GITHUB_PATH"
 
+      - name: Bootstrap SHA-256 verified Squawk v2.75.0
+        run: make bootstrap
+
       - name: Verify Go codebase
         run: make verify
 

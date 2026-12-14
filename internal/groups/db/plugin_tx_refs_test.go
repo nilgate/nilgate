@@ -91,7 +91,7 @@ func TestPlugin_TxAndRefs_TC024AndTC025(t *testing.T) {
 
 	t.Run("TC-025: DROP COLUMN sạch tham chiếu tĩnh + sql.raw trên bảng orders -> CoverageGaps dynamicQueryRef + warning 2 pha", func(t *testing.T) {
 		repo := t.TempDir()
-		writeDriftFile(t, repo, "nilgate.yaml", "version: \"0\"\ndefaultMode: advisory\n")
+		writeDriftFile(t, repo, "nilgate.yaml", "version: \"0\"\ndefaultMode: advisory\ngroups:\n  db:\n    squawk:\n      enabled: false\n")
 		writeDriftFile(t, repo, "drizzle/meta/_journal.json", `{"version":"7","dialect":"postgresql","entries":[{"idx":0,"version":"7","when":1,"tag":"0000_init","breakpoints":true},{"idx":1,"version":"7","when":2,"tag":"0001_drop","breakpoints":true}]}`)
 		writeDriftFile(t, repo, "drizzle/meta/0000_snapshot.json", `{"id":"s0","prevId":"00000000-0000-0000-0000-000000000000","version":"7","dialect":"postgresql"}`)
 		writeDriftFile(t, repo, "drizzle/meta/0001_snapshot.json", `{"id":"s1","prevId":"s0","version":"7","dialect":"postgresql"}`)
