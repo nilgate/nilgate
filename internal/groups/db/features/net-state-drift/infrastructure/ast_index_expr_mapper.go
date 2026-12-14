@@ -1,6 +1,8 @@
 package infrastructure
 
 import (
+	"strings"
+
 	"github.com/nilgate/nilgate/internal/groups/db/features/net-state-drift/domain"
 	pg_query "github.com/pganalyze/pg_query_go/v6"
 )
@@ -195,4 +197,22 @@ func mapAlterEnumStmt(file string, line int, st *pg_query.AlterEnumStmt) []domai
 		}
 	}
 	return []domain.ClassifiedStatementInput{{File: file, Line: line, Stmt: stmt}}
+}
+
+func splitInlineOpClassExpr(normExpr, existingOpClass string) (string, string, bool) {
+	if strings.TrimSpace(existingOpClass) != "" {
+		return "", "", false
+	}
+	parts := strings.Fields(normExpr)
+	if len(parts) != 2 {
+		return "", "", false
+	}
+	col, op := parts[0], parts[1]
+	if !strings.HasSuffix(strings.ToLower(op), "_ops") {
+		return "", "", false
+	}
+	if strings.ContainsAny(col, "(),+-*/='") || strings.ContainsAny(op, "(),+-*/='\"") {
+		return "", "", false
+	}
+	return col, op, true
 }

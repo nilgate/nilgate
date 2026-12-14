@@ -145,4 +145,29 @@ func TestCheckTxAndReferences_GroupByStepAndLoadErrors(t *testing.T) {
 			t.Fatalf("GroupDDLOpsByStep phải giữ đủ 4 thay đổi ròng và fail-closed các lỗi đọc/parse: %+v", out)
 		}
 	})
+
+	t.Run("GroupDDLOpsByStep triet tieu DROP roi CREATE o buoc sau nhung giu CREATE roi DROP", func(t *testing.T) {
+		port := &fakeTxRefsPort{
+			sqlFiles: map[string]ExtractedSQLFile{
+				"0000.sql": {Path: "0000.sql", DDLOps: []domain.DestructiveDDLOp{
+					{Kind: domain.OpCreateTable, File: "0000.sql", Line: 1, Table: "legacy_tbl"},
+					{Kind: domain.OpDropTable, File: "0000.sql", Line: 2, Table: "reborn_tbl"},
+				}},
+				"0001.sql": {Path: "0001.sql", DDLOps: []domain.DestructiveDDLOp{
+					{Kind: domain.OpCreateTable, File: "0001.sql", Line: 1, Table: "reborn_tbl"},
+					{Kind: domain.OpDropTable, File: "0001.sql", Line: 2, Table: "legacy_tbl"},
+				}},
+			},
+		}
+		out := NewCheckTxAndReferences(port).Execute(context.Background(), CheckTxRefsInput{
+			GroupDDLOpsByStep: true,
+			TargetFiles: []SQLTargetSpec{
+				{Path: "0000.sql", StepTag: "0000"},
+				{Path: "0001.sql", StepTag: "0001"},
+			},
+		})
+		if out.Incomplete || len(out.StaleRefResult.NetChanges) != 1 || out.StaleRefResult.NetChanges[0].OldTable != "legacy_tbl" {
+			t.Fatalf("kỳ vọng chỉ còn legacy_tbl sau khi triệt tiêu reborn_tbl: %+v", out.StaleRefResult.NetChanges)
+		}
+	})
 }

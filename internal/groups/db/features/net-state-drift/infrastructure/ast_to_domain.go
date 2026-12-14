@@ -119,6 +119,8 @@ func mapModelNode(file string, line int, node *pg_query.Node) ([]domain.Classifi
 		return mapCreateEnumStmt(file, line, n.CreateEnumStmt), true
 	case *pg_query.Node_AlterEnumStmt:
 		return mapAlterEnumStmt(file, line, n.AlterEnumStmt), true
+	case *pg_query.Node_DoStmt:
+		return tryMapStaticDrizzleDoBlock(file, line, n.DoStmt)
 	default:
 		return nil, false
 	}

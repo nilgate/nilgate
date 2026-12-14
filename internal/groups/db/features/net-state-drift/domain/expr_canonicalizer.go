@@ -45,6 +45,99 @@ func CanonicalizeDefaultForType(canonColType, rawDefault string) string {
 	return s
 }
 
+func stripSimpleDoubleQuotedIdents(s string) string {
+	if !strings.ContainsRune(s, '"') {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	inSingle := false
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if inSingle {
+			b.WriteByte(ch)
+			if ch == '\'' {
+				if i+1 < len(s) && s[i+1] == '\'' {
+					i++
+					b.WriteByte(s[i])
+				} else {
+					inSingle = false
+				}
+			}
+			continue
+		}
+		if ch == '\'' {
+			inSingle = true
+			b.WriteByte(ch)
+			continue
+		}
+		if ch == '"' {
+			end := strings.IndexByte(s[i+1:], '"')
+			if end > 0 && isSimpleLowerIdent(s[i+1:i+1+end]) {
+				b.WriteString(s[i+1 : i+1+end])
+				i += end + 1
+				continue
+			}
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
+}
+
+func foldUnquotedSQLCase(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	inSingle, inDouble := false, false
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		switch {
+		case inSingle:
+			if ch == '\'' {
+				if i+1 < len(s) && s[i+1] == '\'' {
+					b.WriteByte(ch)
+					i++
+					ch = s[i]
+				} else {
+					inSingle = false
+				}
+			}
+		case inDouble:
+			if ch == '"' {
+				if i+1 < len(s) && s[i+1] == '"' {
+					b.WriteByte(ch)
+					i++
+					ch = s[i]
+				} else {
+					inDouble = false
+				}
+			}
+		case ch == '\'':
+			inSingle = true
+		case ch == '"':
+			inDouble = true
+		case ch >= 'A' && ch <= 'Z':
+			ch += 'a' - 'A'
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
+}
+
+func isSimpleLowerIdent(id string) bool {
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		isLower := c >= 'a' && c <= 'z'
+		isDigit := c >= '0' && c <= '9'
+		if i == 0 && !isLower && c != '_' {
+			return false
+		}
+		if !isLower && !isDigit && c != '_' {
+			return false
+		}
+	}
+	return len(id) > 0
+}
+
 func isRedundantCastForColumn(colType, castType string) bool {
 	if colType == "" || castType == "" {
 		return false

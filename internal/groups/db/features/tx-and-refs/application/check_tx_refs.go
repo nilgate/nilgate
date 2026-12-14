@@ -131,13 +131,38 @@ func resolveEffectiveOps(groupByStep bool, allOps []domain.DestructiveDDLOp, ste
 		return allOps
 	}
 	var flattened []domain.DestructiveDDLOp
+	droppedTables := make(map[string]bool)
+	droppedCols := make(map[string]bool)
 	for _, step := range stepOrder {
-		net := domain.ResolveNetDestructiveChanges(opsByStep[step])
-		for _, nc := range net {
+		stepOps := opsByStep[step]
+		for _, nc := range domain.ResolveNetDestructiveChanges(stepOps) {
 			flattened = append(flattened, netChangeToOp(nc))
+			switch nc.Kind {
+			case domain.NetDropTable:
+				droppedTables[nc.Schema+"."+nc.OldTable] = true
+			case domain.NetDropColumn:
+				droppedCols[nc.Schema+"."+nc.OldTable+"."+nc.OldColumn] = true
+			}
+		}
+		for _, op := range stepOps {
+			tblKey := normOpTableKey(op.Schema, op.Table)
+			if op.Kind == domain.OpCreateTable && droppedTables[tblKey] {
+				flattened = append(flattened, op)
+			} else if op.Kind == domain.OpAddColumn && droppedCols[tblKey+"."+strings.ToLower(strings.Trim(strings.TrimSpace(op.ColName), `"`))] {
+				flattened = append(flattened, op)
+			}
 		}
 	}
 	return flattened
+}
+
+func normOpTableKey(schema, table string) string {
+	s := strings.ToLower(strings.Trim(strings.TrimSpace(schema), `"`))
+	if s == "" {
+		s = "public"
+	}
+	t := strings.ToLower(strings.Trim(strings.TrimSpace(table), `"`))
+	return s + "." + t
 }
 
 func netChangeToOp(nc domain.NetDestructiveChange) domain.DestructiveDDLOp {

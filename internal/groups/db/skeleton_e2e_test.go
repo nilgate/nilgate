@@ -181,12 +181,18 @@ func runTC057ColdStartSoak30(t *testing.T, repoDir string) {
 		t.Fatalf("biên dịch binary nilgate thất bại: %v\n%s", err, string(out))
 	}
 
+	subtoolCache := os.Getenv("NILGATE_SUBTOOL_CACHE_DIR")
+	if subtoolCache == "" {
+		subtoolCache = filepath.Join(repoRoot, ".bin", "subtools", "squawk", "v2.75.0")
+	}
+
 	samples := make([]time.Duration, 0, 30)
 	var peakRSSMiB float64
 	for i := range 30 {
 		start := time.Now()
 		cmd := exec.Command(binPath, "db", "check", "--policy-base", "main", "--base", "main", "--format", "json")
 		cmd.Dir = repoDir
+		cmd.Env = append(os.Environ(), "NILGATE_SUBTOOL_CACHE_DIR="+subtoolCache)
 		out, err := cmd.CombinedOutput()
 		elapsed := time.Since(start)
 		if err != nil {

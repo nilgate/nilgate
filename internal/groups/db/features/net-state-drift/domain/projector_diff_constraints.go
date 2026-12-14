@@ -179,7 +179,7 @@ func diffMatchedIndex(tbl *TableModel, fIdx, tIdx *IndexModel) []DriftItem {
 	if !slices.Equal(fIdx.Keys, tIdx.Keys) {
 		add("keys", "snapshot_keys", "modified_keys")
 	}
-	if fIdx.WherePredicate != tIdx.WherePredicate {
+	if foldUnquotedSQLCase(fIdx.WherePredicate) != foldUnquotedSQLCase(tIdx.WherePredicate) {
 		switch {
 		case tIdx.WherePredicate == "":
 			add("where_predicate", "absent", "present")

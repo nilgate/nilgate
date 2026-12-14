@@ -98,3 +98,19 @@ func TestEvaluateStaleReferences_ThreeSourcesAndTC024TC025(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveNetDestructiveChanges_DropThenRecreate(t *testing.T) {
+	t.Run("xoa roi tao lai bang hoac cot trong lich su duoc triet tieu khong bao loi gia", func(t *testing.T) {
+		ops := []DestructiveDDLOp{
+			{Kind: OpDropTable, File: "0001.sql", Line: 1, Schema: "public", Table: "account"},
+			{Kind: OpCreateTable, File: "0002.sql", Line: 1, Schema: "public", Table: "account"},
+			{Kind: OpDropColumn, File: "0003.sql", Line: 1, Schema: "public", Table: "users", ColName: "avatar"},
+			{Kind: OpAddColumn, File: "0004.sql", Line: 1, Schema: "public", Table: "users", ColName: "avatar"},
+			{Kind: OpDropColumn, File: "0005.sql", Line: 1, Schema: "public", Table: "users", ColName: "obsolete_col"},
+		}
+		net := ResolveNetDestructiveChanges(ops)
+		if len(net) != 1 || net[0].OldTable != "users" || net[0].OldColumn != "obsolete_col" {
+			t.Fatalf("xóa rồi tạo lại phải triệt tiêu, chỉ còn obsolete_col; nhận %+v", net)
+		}
+	})
+}

@@ -134,6 +134,21 @@ func TestProfileDetector_TC018UnsupportedVersionsAndDialects(t *testing.T) {
 				t.Fatalf("v1 snapshot không hợp lệ %s phải bị chặn: %+v", snap, res)
 			}
 		}
+
+		v1ValidOSS := []string{
+			`{"id":"v1","prevIds":[],"version":"8","dialect":"postgres"}`,
+			`{"id":"v1","prevIds":[],"version":"9","dialect":"postgres"}`,
+			`{"id":"v1","prevIds":[],"version":"10","dialect":"postgres"}`,
+		}
+		for _, snap := range v1ValidOSS {
+			res := runDetect(t, map[string][]byte{
+				"drizzle/20260101_init/snapshot.json": []byte(snap),
+				"drizzle/20260101_init/migration.sql": []byte(`SELECT 1;`),
+			}, domain.ProfileAuto)
+			if res.UnsupportedMetadata != nil || res.DetectedProfile != domain.ProfileDrizzleDAGV1 {
+				t.Fatalf("v1 snapshot OSS hợp lệ %s phải được chấp nhận: %+v", snap, res)
+			}
+		}
 	})
 }
 

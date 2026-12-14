@@ -98,12 +98,37 @@ func renderColumnRef(cr *pg_query.ColumnRef) string {
 	parts := make([]string, 0, len(cr.GetFields()))
 	for _, f := range cr.GetFields() {
 		if s := f.GetString_(); s != nil {
-			parts = append(parts, s.GetSval())
+			parts = append(parts, formatPGIdentPart(s.GetSval()))
 		} else if f.GetAStar() != nil {
 			parts = append(parts, "*")
 		}
 	}
 	return strings.Join(parts, ".")
+}
+
+func formatPGIdentPart(raw string) string {
+	if isSimpleLowerIdentPart(raw) {
+		return raw
+	}
+	return `"` + strings.ReplaceAll(raw, `"`, `""`) + `"`
+}
+
+func isSimpleLowerIdentPart(id string) bool {
+	if len(id) == 0 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		isLower := c >= 'a' && c <= 'z'
+		isDigit := c >= '0' && c <= '9'
+		if i == 0 && !isLower && c != '_' {
+			return false
+		}
+		if !isLower && !isDigit && c != '_' {
+			return false
+		}
+	}
+	return true
 }
 
 func renderAExpr(e *pg_query.A_Expr) string {

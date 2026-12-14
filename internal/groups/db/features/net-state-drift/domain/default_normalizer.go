@@ -4,7 +4,7 @@ import "strings"
 
 // NormalizeDefaultExpr chuẩn hóa biểu thức DEFAULT PostgreSQL về dạng chính tắc phục vụ so khớp ngữ nghĩa.
 func NormalizeDefaultExpr(raw string) string {
-	s := collapseOutsideQuotes(strings.TrimSpace(raw))
+	s := stripSimpleDoubleQuotedIdents(collapseOutsideQuotes(strings.TrimSpace(raw)))
 	if s == "" {
 		return ""
 	}

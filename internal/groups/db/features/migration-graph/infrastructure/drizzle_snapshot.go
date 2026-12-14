@@ -77,7 +77,12 @@ func readAndValidateSnapshot(
 
 func isSupportedSnapshotVersion(version string, requireV1 bool) bool {
 	if requireV1 {
-		return version == "8"
+		switch version {
+		case "8", "9", "10":
+			return true
+		default:
+			return false
+		}
 	}
 	switch version {
 	case "5", "6", "7":
@@ -89,9 +94,9 @@ func isSupportedSnapshotVersion(version string, requireV1 bool) bool {
 
 func isSupportedSnapshotDialect(dialect string, requireV1 bool) bool {
 	if requireV1 {
-		return dialect == "postgresql"
+		return dialect == "postgresql" || dialect == "postgres"
 	}
-	return dialect == "" || dialect == "postgresql"
+	return dialect == "" || dialect == "postgresql" || dialect == "postgres"
 }
 
 func extractSnapshotPrevIDs(snap drizzleSnapshotJSON) []string {

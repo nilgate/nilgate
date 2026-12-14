@@ -79,6 +79,11 @@ func applyDestructiveOp(op DestructiveDDLOp, byCur map[string]*tableTrack, all *
 	}
 	switch op.Kind {
 	case OpCreateTable:
+		for _, prev := range *all {
+			if prev.schema == schema && prev.curTable == tbl && prev.dropped {
+				prev.dropped = false
+			}
+		}
 		tr := &tableTrack{schema: schema, origTable: tbl, curTable: tbl, createdInBatch: true, colsByCur: make(map[string]*colTrack)}
 		byCur[schema+"."+tbl] = tr
 		*all = append(*all, tr)
@@ -107,6 +112,11 @@ func applyColumnOp(tr *tableTrack, op DestructiveDDLOp) {
 	}
 	switch op.Kind {
 	case OpAddColumn:
+		for _, prev := range tr.allCols {
+			if prev.curCol == col && prev.dropped {
+				prev.dropped = false
+			}
+		}
 		ct := &colTrack{origCol: col, curCol: col, createdInBatch: true}
 		tr.colsByCur[col] = ct
 		tr.allCols = append(tr.allCols, ct)

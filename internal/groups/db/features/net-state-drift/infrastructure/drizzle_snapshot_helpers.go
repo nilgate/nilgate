@@ -151,7 +151,13 @@ func normalizeDrizzleIndexKey(
 ) domain.IndexKey {
 	key := domain.IndexKey{Desc: !asc}
 	if isExpr {
-		key.Expression = domain.NormalizeDefaultExpr(colOrExpr)
+		norm := domain.NormalizeDefaultExpr(colOrExpr)
+		if col, inlineOp, ok := splitInlineOpClassExpr(norm, opClass); ok {
+			key.Column = domain.NormalizePGIdentifier(col)
+			opClass = inlineOp
+		} else {
+			key.Expression = norm
+		}
 	} else {
 		key.Column = domain.NormalizePGIdentifier(colOrExpr)
 	}

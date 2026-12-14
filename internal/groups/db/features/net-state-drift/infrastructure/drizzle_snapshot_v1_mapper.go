@@ -32,6 +32,7 @@ type drizzleV1ColumnEntity struct {
 	Name       string          `json:"name"`
 	Type       string          `json:"type"`
 	TypeSchema string          `json:"typeSchema"`
+	Dimensions int             `json:"dimensions"`
 	PrimaryKey bool            `json:"primaryKey"`
 	NotNull    bool            `json:"notNull"`
 	Default    json.RawMessage `json:"default"`
@@ -142,6 +143,9 @@ func applyV1ColumnEntity(model *domain.SchemaModel, raw json.RawMessage, inlineP
 	}
 	tbl := ensureTableInModel(model, c.Schema, c.Table)
 	effType := resolveEffectivePGType(c.Type, c.TypeSchema)
+	if c.Dimensions > 0 && !strings.HasSuffix(effType, "]") {
+		effType += strings.Repeat("[]", c.Dimensions)
+	}
 	col := domain.CanonicalizeColumnSpec(tbl.Schema, tbl.Name, c.Name, effType, c.NotNull, hasDef, rawDef)
 	col.IsIdentity, col.IdentityAlways = decodeSnapshotIdentity(c.Identity)
 	if c.PrimaryKey {
