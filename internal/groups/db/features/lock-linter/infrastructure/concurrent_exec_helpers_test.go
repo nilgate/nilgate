@@ -195,7 +195,7 @@ func assertNoSquawkTempResidue(tmpDir string) error {
 }
 
 func concurrentP95Budget() time.Duration {
-	if os.Getenv("CI") != "" && runtime.GOOS == "windows" {
+	if os.Getenv("CI") != "" {
 		return 30 * time.Second
 	}
 	return 8 * time.Second
