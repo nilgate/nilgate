@@ -1,0 +1,81 @@
+package i18n
+
+var coreAndNativeRulesVI = []RuleCatalogEntry{
+	{
+		RuleID: "NG-CORE-POL-001", Family: "core", DefaultSeverity: "info", ModeCeiling: "advisory",
+		Title:              "Tệp chính sách GatePolicy bị sửa trong PR",
+		Summary:            "Phát hiện thay đổi trên nilgate.yaml so với nhánh chuẩn tin cậy.",
+		DefaultMessage:     "Tệp chính sách trên nhánh làm việc khác với nhánh chuẩn tin cậy; cổng tiếp tục áp dụng chính sách của nhánh chuẩn.",
+		DefaultSafeFixHint: "Rà soát thay đổi nilgate.yaml cùng chủ sở hữu kho trước khi gộp cập nhật chính sách.",
+	},
+	{
+		RuleID: "NG-CORE-SUP-001", Family: "core", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Chỉ thị miễn trừ không hợp lệ hoặc đã hết hạn",
+		Summary:            "Kiểm tra cú pháp, mã quy tắc, chủ sở hữu, lý do và hạn dùng của chỉ thị nilgate-ignore.",
+		DefaultMessage:     "Chỉ thị miễn trừ sai cú pháp, trỏ mã quy tắc không tồn tại, thiếu siêu dữ liệu bắt buộc hoặc đã hết hạn.",
+		DefaultSafeFixHint: "Dùng đúng mẫu `nilgate-ignore: <MA-QUY-TAC> reason=\"...\" owner=\"...\" expires=\"YYYY-MM-DD\"` với mã quy tắc đã đăng ký.",
+	},
+	{
+		RuleID: "NG-DB-PARSE-001", Family: "parser", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Lỗi phân tích cú pháp SQL PostgreSQL",
+		Summary:            "Chặn an toàn (INCOMPLETE) khi tệp SQL không thể phân tích bằng bộ phân tích PostgreSQL 17.7 nhúng.",
+		DefaultMessage:     "Không thể phân tích cú pháp câu lệnh SQL PostgreSQL; toàn bộ token SQL gốc đã bị cắt bỏ theo BR-012.",
+		DefaultSafeFixHint: "Kiểm tra cú pháp SQL, dấu đóng chuỗi/chú thích, byte NUL và dấu tách statement-breakpoint của Drizzle.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-001", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Vi phạm toàn vẹn đồ thị migration Drizzle",
+		Summary:            "Kiểm tra tính liên tục journal/DAG, gốc duy nhất, không chu trình và khớp cặp SQL/snapshot.",
+		DefaultMessage:     "Đồ thị migration Drizzle bị hỏng (phân nhánh split-head, chu trình, thiếu cha, tệp mồ côi hoặc thiếu SQL/snapshot).",
+		DefaultSafeFixHint: "Sinh lại hoặc hợp nhất siêu dữ liệu migration sao cho đồ thị tạo thành một DAG hợp lệ từ một gốc duy nhất.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-002", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Câu lệnh DDL cấm chạy trong khối giao dịch",
+		Summary:            "Chặn CONCURRENTLY, ALTER TYPE ADD VALUE và VACUUM chạy bên trong khối giao dịch.",
+		DefaultMessage:     "Câu lệnh DDL không thể thực thi bên trong khối giao dịch ngầm định hoặc tường minh của PostgreSQL.",
+		DefaultSafeFixHint: "Tách câu lệnh sang tệp SQL thuộc thư mục outOfBandDir để thực thi ngoài khối giao dịch.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-003", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Lệch trạng thái cuối giữa SQL và snapshot Drizzle",
+		Summary:            "Đảm bảo trạng thái lược đồ tích lũy từ chuỗi SQL khớp với snapshot Drizzle tương ứng.",
+		DefaultMessage:     "Trạng thái CSDL cuối dựng từ các tệp SQL migration bị lệch so với snapshot Drizzle.",
+		DefaultSafeFixHint: "Chạy lại drizzle-kit hoặc đồng bộ lại câu lệnh SQL thủ công và siêu dữ liệu snapshot.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-004", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Sửa đổi bất hợp lệ migration lịch sử",
+		Summary:            "Ngăn sửa nội dung, đổi tên hoặc xóa các tệp migration nền đã nằm trên nhánh chuẩn.",
+		DefaultMessage:     "Tệp migration lịch sử đã bị sửa đổi, đổi tên hoặc xóa so với nhánh chuẩn trustedBaseRef.",
+		DefaultSafeFixHint: "Hoàn nguyên thay đổi trên migration lịch sử và tạo một tệp migration mới tiến lên thay thế.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-005", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Tham chiếu cũ tới bảng hoặc cột đã xóa/đổi tên",
+		Summary:            "Phát hiện mã TypeScript/Drizzle/SQL vẫn còn tham chiếu bảng hoặc cột vừa xóa/đổi tên trong PR.",
+		DefaultMessage:     "Mã ứng dụng hoặc lược đồ vẫn còn tham chiếu bảng hoặc cột đã bị xóa hoặc đổi tên trong PR này.",
+		DefaultSafeFixHint: "Áp dụng triển khai 2 pha expand-and-contract: gỡ tham chiếu trong mã ứng dụng trước rồi mới xóa/đổi tên ở migration sau.",
+	},
+	{
+		RuleID: "NG-DB-RLS-001", Family: "rls", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Bảng thuộc schema phơi bày chưa bật RLS",
+		Summary:            "Yêu cầu mọi bảng thuộc exposedSchemas phải bật Row Level Security khi hồ sơ RLS được kích hoạt.",
+		DefaultMessage:     "Bảng thuộc schema phơi bày chưa bật Row Level Security (RLS) ở trạng thái cuối.",
+		DefaultSafeFixHint: "Chạy `ALTER TABLE <schema>.<table> ENABLE ROW LEVEL SECURITY;` và định nghĩa chính sách phân quyền tối thiểu tường minh.",
+	},
+	{
+		RuleID: "NG-DB-RLS-002", Family: "rls", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Chính sách RLS PERMISSIVE hằng luôn đúng cho anon/PUBLIC",
+		Summary:            "Bắt chính sách PERMISSIVE có biểu thức USING hoặc WITH CHECK gấp hằng thành đúng cho vai trò công khai.",
+		DefaultMessage:     "Chính sách RLS PERMISSIVE có điều kiện hằng luôn đúng cho vai trò công khai (anon/PUBLIC).",
+		DefaultSafeFixHint: "Thay điều kiện hằng luôn đúng bằng kiểm tra quyền sở hữu/tenant hoặc khai báo bảng đọc công khai trong publicReadTables.",
+	},
+	{
+		RuleID: "NG-DB-RLS-003", Family: "rls", DefaultSeverity: "warning", ModeCeiling: "blocking",
+		Title:              "Xóa sạch chính sách RLS PERMISSIVE mà không thay thế",
+		Summary:            "Cảnh báo khi DROP POLICY làm bảng đang bật RLS mất toàn bộ chính sách cho phép trên ít nhất một thao tác.",
+		DefaultMessage:     "Bảng đang bật RLS đã xóa sạch chính sách PERMISSIVE cho một hoặc nhiều thao tác mà không tạo chính sách thay thế.",
+		DefaultSafeFixHint: "Tạo chính sách PERMISSIVE thay thế trong cùng migration để tránh trạng thái từ chối toàn bộ ngoài ý muốn.",
+	},
+}

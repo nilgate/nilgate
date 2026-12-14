@@ -23,7 +23,7 @@ func MapRLSOutput(lang string, out application.EvaluateRLSOutput) MappedRLSResul
 	if out.Incomplete {
 		return MappedRLSResult{
 			Incomplete:       true,
-			IncompleteReason: out.IncompleteReason,
+			IncompleteReason: localizeRLSIncompleteReason(lang, out.IncompleteReason),
 		}
 	}
 	if !out.Enabled || len(out.Violations) == 0 {
@@ -133,4 +133,24 @@ func joinPolicyCommands(cmds []domain.PolicyCommand) string {
 		parts = append(parts, string(c))
 	}
 	return strings.Join(parts, ", ")
+}
+
+func localizeRLSIncompleteReason(lang, reason string) string {
+	if lang != "vi" || reason == "" {
+		return reason
+	}
+	switch reason {
+	case "rls guard cancelled before completion":
+		return "Quá trình kiểm tra RLS đã bị hủy trước khi hoàn tất"
+	case "rls guard adapter unavailable":
+		return "Bộ kết nối kiểm tra RLS không khả dụng"
+	case "rls activation check failed (SQL parse or repository read error)":
+		return "Không thể xác định điều kiện kích hoạt hồ sơ RLS (lỗi phân tích cú pháp SQL hoặc đọc kho mã nguồn)"
+	case "rls baseline SQL extraction failed (SQL parse or git tree read error)":
+		return "Không thể trích xuất sự kiện RLS từ lịch sử SQL nhánh chuẩn (lỗi phân tích cú pháp SQL hoặc đọc cây Git)"
+	case "rls change SQL extraction failed (SQL parse or file read error)":
+		return "Không thể trích xuất sự kiện RLS từ tệp SQL thay đổi (lỗi phân tích cú pháp SQL hoặc đọc tệp)"
+	default:
+		return reason
+	}
 }

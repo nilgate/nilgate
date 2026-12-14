@@ -23,7 +23,7 @@ func MapLockLinterOutput(lang string, out application.RunLockLinterOutput) Mappe
 	res := MappedLockLinterResult{
 		Findings:         make([]report.Finding, 0, len(out.Findings)),
 		Incomplete:       out.Incomplete,
-		IncompleteReason: out.IncompleteReason,
+		IncompleteReason: localizeLockLinterIncompleteReason(isVI, out.IncompleteReason),
 		Err:              out.Err,
 	}
 	pctx := PartitionHintContext{
@@ -75,4 +75,26 @@ func MapLockLinterOutput(lang string, out application.RunLockLinterOutput) Mappe
 		})
 	}
 	return res
+}
+
+func localizeLockLinterIncompleteReason(isVI bool, reason string) string {
+	if !isVI || reason == "" {
+		return reason
+	}
+	switch reason {
+	case "lock-linter verification cancelled":
+		return "Quá trình kiểm tra khóa bảng phụ trợ đã bị hủy trước khi hoàn tất"
+	case "lock-linter port is nil":
+		return "Bộ kết nối kiểm tra khóa bảng phụ trợ không khả dụng"
+	case "auxiliary lock-linter binary (squawk v2.75.0) is missing":
+		return "Thiếu tệp thực thi công cụ kiểm tra khóa bảng phụ trợ (squawk v2.75.0)"
+	case "auxiliary lock-linter timed out":
+		return "Công cụ kiểm tra khóa bảng phụ trợ vượt quá giới hạn thời gian thực thi"
+	case "failed to read sql file for lock-linter":
+		return "Không thể đọc tệp SQL phục vụ kiểm tra khóa bảng phụ trợ"
+	case "failed to scrub foreign directives from sql file":
+		return "Không thể tẩy chỉ thị ngoại lai khỏi tệp SQL trước khi kiểm tra khóa bảng"
+	default:
+		return reason
+	}
 }

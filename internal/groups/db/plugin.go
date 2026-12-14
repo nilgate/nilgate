@@ -42,10 +42,14 @@ func (p *Plugin) Name() string {
 // Run điều phối mỏng luồng kiểm tra đồ thị migration, bất biến lịch sử, drift, tx-refs, lock và RLS.
 func (p *Plugin) Run(ctx context.Context, req engine.RunRequest) engine.GroupResult {
 	if ctx != nil && ctx.Err() != nil {
+		reason := "db verification cancelled before completion"
+		if req.Lang == "vi" {
+			reason = "Quá trình kiểm chứng nhóm db đã bị hủy trước khi hoàn tất"
+		}
 		return engine.GroupResult{
 			Group:            p.Name(),
 			Incomplete:       true,
-			IncompleteReason: "db verification cancelled before completion",
+			IncompleteReason: reason,
 		}
 	}
 
