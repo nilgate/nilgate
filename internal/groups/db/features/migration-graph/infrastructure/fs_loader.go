@@ -24,13 +24,13 @@ func NewFSRepoLoader(workDir, outOfBandDir string) *FSRepoLoader {
 func (l *FSRepoLoader) LoadCurrent(
 	ctx context.Context,
 	migrationsDir string,
-	_ domain.ORMProfile,
+	profileHint domain.ORMProfile,
 ) (application.SnapshotLoadResult, error) {
 	reader, err := newFSTreeReader(l.workDir)
 	if err != nil {
 		return application.SnapshotLoadResult{}, err
 	}
-	res, loadErr := l.loadFromTree(ctx, reader, migrationsDir, false)
+	res, loadErr := l.loadFromTree(ctx, reader, migrationsDir, profileHint, false)
 	closeErr := reader.Close()
 	if loadErr != nil {
 		return application.SnapshotLoadResult{}, loadErr
@@ -45,13 +45,13 @@ func (l *FSRepoLoader) LoadCurrent(
 func (l *FSRepoLoader) LoadBaseline(
 	ctx context.Context,
 	baseRef, migrationsDir string,
-	_ domain.ORMProfile,
+	profileHint domain.ORMProfile,
 ) (application.SnapshotLoadResult, error) {
 	reader, err := newGitTreeReader(l.workDir, baseRef)
 	if err != nil {
 		return application.SnapshotLoadResult{}, err
 	}
-	res, loadErr := l.loadFromTree(ctx, reader, migrationsDir, true)
+	res, loadErr := l.loadFromTree(ctx, reader, migrationsDir, profileHint, true)
 	closeErr := reader.Close()
 	if loadErr != nil {
 		return application.SnapshotLoadResult{}, loadErr
@@ -90,6 +90,7 @@ func (l *FSRepoLoader) loadFromTree(
 	ctx context.Context,
 	reader treeReader,
 	migrationsDir string,
+	profileHint domain.ORMProfile,
 	includeBaselineOOB bool,
 ) (application.SnapshotLoadResult, error) {
 	cleanMig, err := validateCleanRepoDir(migrationsDir)
@@ -120,10 +121,7 @@ func (l *FSRepoLoader) loadFromTree(
 		return application.SnapshotLoadResult{}, err
 	}
 	if !exists {
-		return application.SnapshotLoadResult{
-			Exists:       false,
-			TrackedFiles: trackedOOB,
-		}, nil
+		return tryLoadFallbackNonDrizzle(ctx, reader, cleanMig, profileHint, trackedOOB)
 	}
 
 	migFiles := excludeSubdirFiles(rawFiles, cleanOOB)
@@ -132,13 +130,7 @@ func (l *FSRepoLoader) loadFromTree(
 		fileSet[f] = true
 	}
 
-	journalPath := cleanMig + "/meta/_journal.json"
-	var res application.SnapshotLoadResult
-	if fileSet[journalPath] {
-		res, err = loadJournalV0(ctx, reader, cleanMig, journalPath, migFiles, fileSet)
-	} else {
-		res, err = loadWithoutJournal(ctx, reader, cleanMig, migFiles)
-	}
+	res, err := detectAndLoadProfile(ctx, reader, cleanMig, migFiles, fileSet, profileHint)
 	if err != nil {
 		return application.SnapshotLoadResult{}, err
 	}

@@ -21,6 +21,7 @@ import (
 	"github.com/nilgate/nilgate/internal/groups/db/features/migration-graph/domain"
 	"github.com/nilgate/nilgate/internal/groups/db/features/migration-graph/infrastructure"
 	"github.com/nilgate/nilgate/internal/groups/db/features/migration-graph/presentation"
+	"github.com/nilgate/nilgate/internal/report"
 )
 
 // Plugin kết nối phân hệ kiểm chứng CSDL (dlatch) vào Core Gate Engine.
@@ -38,13 +39,17 @@ func (p *Plugin) Name() string {
 	return "db"
 }
 
-// Run điều phối mỏng luồng kiểm tra đồ thị migration, bất biến lịch sử và cú pháp SQL mục tiêu.
+// Run điều phối mỏng luồng kiểm tra đồ thị migration, bất biến lịch sử, drift, tx-refs, lock và RLS.
 func (p *Plugin) Run(ctx context.Context, req engine.RunRequest) engine.GroupResult {
 	if ctx != nil && ctx.Err() != nil {
+		reason := "db verification cancelled before completion"
+		if req.Lang == "vi" {
+			reason = "Quá trình kiểm chứng nhóm db đã bị hủy trước khi hoàn tất"
+		}
 		return engine.GroupResult{
 			Group:            p.Name(),
 			Incomplete:       true,
-			IncompleteReason: "db verification cancelled before completion",
+			IncompleteReason: reason,
 		}
 	}
 
@@ -52,22 +57,70 @@ func (p *Plugin) Run(ctx context.Context, req engine.RunRequest) engine.GroupRes
 	loader := infrastructure.NewFSRepoLoader(req.WorkDir, dbPolicy.OutOfBandDir)
 	uc := application.NewVerifyMigrationGraph(loader)
 
+	hasDiff := req.ChangedFiles != nil
 	verifyOut := uc.Execute(ctx, application.VerifyGraphInput{
 		MigrationsDir: dbPolicy.MigrationsDir,
 		OutOfBandDir:  dbPolicy.OutOfBandDir,
 		ORMProfile:    domain.ORMProfile(dbPolicy.ORMProfile),
 		BaseRef:       req.BaseRef,
-		HasDiffScope:  req.ChangedFiles != nil,
+		HasDiffScope:  hasDiff,
 		Changes:       mapGitChangesToDomain(req.ChangedDetails),
 		ChangedFiles:  sortedMapKeys(req.ChangedFiles),
 	})
 
 	mapped := presentation.MapVerifyOutput(ctx, req.WorkDir, req.Lang, verifyOut)
+	driftMapped := runNetStateDrift(ctx, req.WorkDir, req.Lang, dbPolicy.OutOfBandDir, verifyOut, mapped.Incomplete)
+	txRefsMapped := runTxAndRefs(ctx, req.WorkDir, req.Lang, dbPolicy, verifyOut, mapped.Incomplete, hasDiff)
+	lockMapped := runAuxiliaryLockLinter(ctx, req.WorkDir, req.Lang, req.Config, verifyOut, txRefsMapped.KnownPartitionedTables, mapped.Incomplete)
+	if lockMapped.Err != nil {
+		return engine.GroupResult{Group: p.Name(), Err: lockMapped.Err}
+	}
+	rlsMapped := runRLSGuard(ctx, req.WorkDir, req.Lang, dbPolicy, req.BaseRef, verifyOut, mapped.Incomplete, hasDiff)
+
+	return assembleDBGroupResult(p.Name(),
+		groupPart{mapped.Findings, nil, mapped.Incomplete, mapped.IncompleteReason},
+		groupPart{driftMapped.Findings, driftMapped.CoverageGaps, driftMapped.Incomplete, driftMapped.IncompleteReason},
+		groupPart{txRefsMapped.Findings, txRefsMapped.CoverageGaps, txRefsMapped.Incomplete, txRefsMapped.IncompleteReason},
+		groupPart{lockMapped.Findings, lockMapped.CoverageGaps, lockMapped.Incomplete, lockMapped.IncompleteReason},
+		groupPart{rlsMapped.Findings, nil, rlsMapped.Incomplete, rlsMapped.IncompleteReason},
+	)
+}
+
+type groupPart struct {
+	findings         []report.Finding
+	gaps             []report.CoverageGap
+	incomplete       bool
+	incompleteReason string
+}
+
+func assembleDBGroupResult(group string, parts ...groupPart) engine.GroupResult {
+	var findings []report.Finding
+	var gaps []report.CoverageGap
+	incomplete := false
+	reason := ""
+	for _, pt := range parts {
+		findings = append(findings, pt.findings...)
+		gaps = append(gaps, pt.gaps...)
+		incomplete = incomplete || pt.incomplete
+		reason = mergeIncompleteReasons(reason, pt.incompleteReason)
+	}
 	return engine.GroupResult{
-		Group:            p.Name(),
-		Findings:         mapped.Findings,
-		Incomplete:       mapped.Incomplete,
-		IncompleteReason: mapped.IncompleteReason,
+		Group:            group,
+		Findings:         findings,
+		CoverageGaps:     gaps,
+		Incomplete:       incomplete,
+		IncompleteReason: reason,
+	}
+}
+
+func mergeIncompleteReasons(a, b string) string {
+	switch {
+	case a == "":
+		return b
+	case b == "":
+		return a
+	default:
+		return a + "; " + b
 	}
 }
 

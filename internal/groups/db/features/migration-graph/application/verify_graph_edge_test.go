@@ -52,16 +52,20 @@ func TestVerifyMigrationGraph_TC018AndFailClosed(t *testing.T) {
 			t.Fatalf("lỗi port phải gom đủ IncompleteDiagnostics: %+v", errOut)
 		}
 
-		// 5. Profile drizzle-dag-v1 chưa mở ở E1 -> fail-closed INCOMPLETE, cấm PASS giả.
-		v1Repo := &mockMigrationRepo{
-			curRes: SnapshotLoadResult{
-				Exists: true, DetectedProfile: domain.ProfileDrizzleDAGV1,
-				Graph: domain.MigrationGraph{Profile: domain.ProfileDrizzleDAGV1, Artifacts: buildValidChain(1)},
-			},
-		}
+		// 5. Profile drizzle-dag-v1 hợp lệ đã mở -> PASS; profile lạ -> fail-closed INCOMPLETE.
+		v1Repo := &mockMigrationRepo{curRes: SnapshotLoadResult{
+			Exists: true, DetectedProfile: domain.ProfileDrizzleDAGV1,
+			Graph: domain.MigrationGraph{Profile: domain.ProfileDrizzleDAGV1, Artifacts: buildValidChain(1)},
+		}}
 		v1Out := NewVerifyMigrationGraph(v1Repo).Execute(context.Background(), VerifyGraphInput{MigrationsDir: "drizzle"})
-		if !v1Out.Incomplete || len(v1Out.IncompleteDiagnostics) != 1 || v1Out.IncompleteDiagnostics[0].Kind != ReasonUnsupportedORMProfile {
-			t.Fatalf("drizzle-dag-v1 ở E1 phải fail-closed INCOMPLETE: %+v", v1Out)
+		if v1Out.Incomplete || !v1Out.GraphResult.Valid || v1Out.ResolvedProfile != domain.ProfileDrizzleDAGV1 {
+			t.Fatalf("drizzle-dag-v1 hợp lệ phải PASS không INCOMPLETE: %+v", v1Out)
+		}
+		unknownOut := NewVerifyMigrationGraph(&mockMigrationRepo{curRes: SnapshotLoadResult{Exists: true}}).Execute(
+			context.Background(), VerifyGraphInput{MigrationsDir: "drizzle", ORMProfile: domain.ORMProfile("unknown-orm-v9")},
+		)
+		if !unknownOut.Incomplete || len(unknownOut.IncompleteDiagnostics) != 1 || unknownOut.IncompleteDiagnostics[0].Kind != ReasonUnsupportedORMProfile {
+			t.Fatalf("ormProfile chưa hỗ trợ phải fail-closed INCOMPLETE: %+v", unknownOut)
 		}
 	})
 }

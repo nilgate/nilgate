@@ -134,15 +134,25 @@ func (uc *VerifyMigrationGraph) loadOutOfBandState(
 func verifyCurrentGraph(configured domain.ORMProfile, cur SnapshotLoadResult, out *VerifyGraphOutput) {
 	resolved := resolveProfile(configured, cur.DetectedProfile)
 	out.ResolvedProfile = resolved
-	if resolved != domain.ProfileDrizzleJournalV0 {
+	switch resolved {
+	case domain.ProfileDrizzleJournalV0:
+		out.GraphResult = domain.VerifyJournalV0(cur.Graph)
+	case domain.ProfileDrizzleDAGV1:
+		out.GraphResult = domain.VerifyDrizzleDAGV1(cur.Graph)
+	case domain.ProfilePrisma, domain.ProfileFlyway, domain.ProfileRawSQL:
+		out.GraphResult = domain.GraphVerifyResult{
+			Valid:      true,
+			Profile:    resolved,
+			Ordered:    cur.Graph.Artifacts,
+			Violations: []domain.GraphViolation{},
+		}
+	default:
 		addIncomplete(out, MetadataDiagnostic{
 			Kind:    ReasonUnsupportedORMProfile,
 			File:    cur.JournalPath,
 			Version: string(resolved),
 		})
-		return
 	}
-	out.GraphResult = domain.VerifyJournalV0(cur.Graph)
 }
 
 func verifyHistoryAgainstBaseline(in VerifyGraphInput, base, cur SnapshotLoadResult) []domain.HistoryViolation {

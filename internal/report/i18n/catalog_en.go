@@ -1,0 +1,81 @@
+package i18n
+
+var coreAndNativeRulesEN = []RuleCatalogEntry{
+	{
+		RuleID: "NG-CORE-POL-001", Family: "core", DefaultSeverity: "info", ModeCeiling: "advisory",
+		Title:              "GatePolicy modified in PR",
+		Summary:            "Detects modifications to nilgate.yaml compared against the trusted base branch.",
+		DefaultMessage:     "Policy file in working tree differs from trusted base branch; base branch policy remains enforced.",
+		DefaultSafeFixHint: "Review nilgate.yaml changes with repository owners before merging policy updates.",
+	},
+	{
+		RuleID: "NG-CORE-SUP-001", Family: "core", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Invalid or expired suppression directive",
+		Summary:            "Validates syntax, rule ID, owner, reason, and expiry on nilgate-ignore directives.",
+		DefaultMessage:     "Suppression directive is malformed, targets an unknown rule, lacks required metadata, or has expired.",
+		DefaultSafeFixHint: "Use `nilgate-ignore: <RULE-ID> reason=\"...\" owner=\"...\" expires=\"YYYY-MM-DD\"` with a valid registered rule.",
+	},
+	{
+		RuleID: "NG-DB-PARSE-001", Family: "parser", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "PostgreSQL SQL syntax parse error",
+		Summary:            "Fails closed when target SQL cannot be parsed by the embedded PostgreSQL 17.7 parser.",
+		DefaultMessage:     "Unable to parse PostgreSQL SQL statement; raw SQL tokens were redacted per BR-012.",
+		DefaultSafeFixHint: "Check SQL syntax, string/comment delimiters, NUL bytes, and Drizzle statement-breakpoint markers.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-001", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Drizzle migration graph integrity violation",
+		Summary:            "Verifies journal/DAG continuity, root uniqueness, acyclicity, and SQL/snapshot pairing.",
+		DefaultMessage:     "Drizzle migration graph is broken (split-head, cycle, missing parent, orphan, or missing SQL/snapshot).",
+		DefaultSafeFixHint: "Re-generate or reconcile migration metadata so the graph forms a single valid DAG from one root.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-002", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Transaction-incompatible DDL inside transaction",
+		Summary:            "Prevents CONCURRENTLY, ALTER TYPE ADD VALUE, and VACUUM from running inside transaction blocks.",
+		DefaultMessage:     "DDL statement cannot execute inside an implicit or explicit PostgreSQL transaction block.",
+		DefaultSafeFixHint: "Move the statement to an outOfBandDir SQL file executed outside a transaction block.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-003", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "SQL and Drizzle snapshot net-state drift",
+		Summary:            "Ensures the cumulative SQL migration result matches the corresponding Drizzle snapshot.",
+		DefaultMessage:     "Final database state reconstructed from SQL migrations drifts from the Drizzle snapshot.",
+		DefaultSafeFixHint: "Regenerate migrations with drizzle-kit or align manual SQL and snapshot metadata.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-004", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Historical migration mutation",
+		Summary:            "Blocks unauthorized edits, deletions, or renames of baseline migrations already on main.",
+		DefaultMessage:     "Existing baseline migration artifact was modified, renamed, or deleted relative to trustedBaseRef.",
+		DefaultSafeFixHint: "Revert changes to historical migrations and introduce a new forward migration instead.",
+	},
+	{
+		RuleID: "NG-DB-DRZ-005", Family: "drizzle", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Stale application reference to dropped or renamed DB object",
+		Summary:            "Detects TypeScript/Drizzle/SQL code still referencing tables or columns dropped or renamed in PR.",
+		DefaultMessage:     "Application or schema code still references a database table or column dropped or renamed in this PR.",
+		DefaultSafeFixHint: "Use a 2-phase expand-and-contract rollout: remove code references first, then drop or rename in a later migration.",
+	},
+	{
+		RuleID: "NG-DB-RLS-001", Family: "rls", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Exposed table missing Row Level Security",
+		Summary:            "Requires tables in exposedSchemas to enable RLS when the RLS profile is active.",
+		DefaultMessage:     "Table in an exposed schema does not have Row Level Security (RLS) enabled in its final state.",
+		DefaultSafeFixHint: "Run `ALTER TABLE <schema>.<table> ENABLE ROW LEVEL SECURITY;` and add explicit least-privilege policies.",
+	},
+	{
+		RuleID: "NG-DB-RLS-002", Family: "rls", DefaultSeverity: "error", ModeCeiling: "blocking",
+		Title:              "Always-true PERMISSIVE RLS policy for anon or PUBLIC",
+		Summary:            "Catches PERMISSIVE policies whose USING or WITH CHECK expression folds to constant true for anon/PUBLIC.",
+		DefaultMessage:     "PERMISSIVE RLS policy evaluates to an always-true constant for anon/PUBLIC roles.",
+		DefaultSafeFixHint: "Replace constant-true predicates with explicit owner/tenant checks or list intentional public-read tables in publicReadTables.",
+	},
+	{
+		RuleID: "NG-DB-RLS-003", Family: "rls", DefaultSeverity: "warning", ModeCeiling: "blocking",
+		Title:              "All PERMISSIVE RLS policies dropped without replacement",
+		Summary:            "Warns when dropping PERMISSIVE policies leaves an RLS-enabled table with zero coverage for a command.",
+		DefaultMessage:     "RLS-enabled table dropped all PERMISSIVE policies for one or more commands without replacement.",
+		DefaultSafeFixHint: "Create replacement PERMISSIVE policies in the same migration to prevent unintended deny-all lockouts.",
+	},
+}

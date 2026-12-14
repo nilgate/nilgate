@@ -1,0 +1,30 @@
+# NilGate Stage 1 Dogfood GatePolicy (Config v0)
+# Copy this file to the root of a target PostgreSQL + Drizzle repository as `nilgate.yaml`
+# (or pass `--config deploy/dogfood/nilgate.dogfood.yaml` during local evaluation).
+#
+# Recommended CI invocation (anti-tamper trusted base ref):
+#   nilgate db check --policy-base origin/main --base origin/main --format sarif
+#
+# Per-rule overrides may be added under `rules:` (e.g. `NG-DB-SQK-R01: { mode: advisory }`).
+# Note: `NG-CORE-POL-001` is automatically clamped to advisory and INFO findings remain advisory.
+
+version: "0"
+lang: en
+defaultMode: blocking
+diffScope:
+  enabled: true
+  baseRef: origin/main
+approvers: []
+groups:
+  db:
+    ormProfile: auto
+    migrationsDir: drizzle
+    outOfBandDir: drizzle/out-of-band
+    runnerWrapsInTx: true
+    squawk:
+      enabled: true
+    rls:
+      mode: auto
+      exposedSchemas:
+        - public
+      publicReadTables: []
