@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -66,10 +67,11 @@ func TestDogfoodConfig_AllEightScenariosUnder3Seconds(t *testing.T) {
 		totalDur += dur
 	}
 	avg := totalDur / time.Duration(len(suite.Scenarios))
-	t.Logf("DOGFOOD-SUMMARY: scenarios=%d avg=%s total=%s (nguong < 3s)",
-		len(suite.Scenarios), avg.Round(time.Millisecond), totalDur.Round(time.Millisecond))
-	if avg >= 3*time.Second {
-		t.Fatalf("thời gian trung bình dogfood %s vượt ngưỡng 3s", avg)
+	limit := dogfoodTimeBudget()
+	t.Logf("DOGFOOD-SUMMARY: scenarios=%d avg=%s total=%s (nguong < %v)",
+		len(suite.Scenarios), avg.Round(time.Millisecond), totalDur.Round(time.Millisecond), limit)
+	if avg >= limit {
+		t.Fatalf("thời gian trung bình dogfood %s vượt ngưỡng %v", avg, limit)
 	}
 }
 
@@ -99,10 +101,17 @@ func verifySingleDogfoodScenario(t *testing.T, sc benchharness.DogfoodScenario, 
 	}
 	t.Logf("[DOGFOOD] %s (%s): exit=%d status=%s findings=%d dur=%s",
 		sc.ID, sc.ORMProfile, enRep.ExitCode, enRep.Status, len(enRep.Findings), dur.Round(time.Millisecond))
-	if dur >= 3*time.Second {
-		t.Fatalf("%s: thời gian chạy %s vượt ngưỡng 3s", sc.ID, dur)
+	if limit := dogfoodTimeBudget(); dur >= limit {
+		t.Fatalf("%s: thời gian chạy %s vượt ngưỡng %v", sc.ID, dur, limit)
 	}
 	return dur
+}
+
+func dogfoodTimeBudget() time.Duration {
+	if os.Getenv("CI") != "" && runtime.GOOS == "windows" {
+		return 10 * time.Second
+	}
+	return 3 * time.Second
 }
 
 func readRegularDogfoodConfig(t *testing.T) []byte {

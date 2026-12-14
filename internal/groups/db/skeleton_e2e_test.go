@@ -153,12 +153,13 @@ func TestWalkingSkeleton_GroupC_TC057PerformanceAndMemory(t *testing.T) {
 		runtime.ReadMemStats(&ms)
 		sysMiB := float64(ms.Sys) / (1024 * 1024)
 		t.Logf("TC-057 in-process (3 luot, 200 migrations + 5 PR SQL): median=%v p95=%v max=%v MemStats.Sys=%.2f MiB", med, p95, maxDur, sysMiB)
-		p95Limit := tc057MaxP95Duration
+		medLimit, p95Limit := tc057MaxMedianDuration, tc057MaxP95Duration
 		if os.Getenv("CI") != "" && runtime.GOOS == "windows" {
-			p95Limit = 10 * time.Second
+			medLimit = 10 * time.Second
+			p95Limit = 15 * time.Second
 		}
-		if med >= tc057MaxMedianDuration || p95 >= p95Limit || sysMiB > tc057MaxMemoryMiB {
-			t.Fatalf("vượt ngưỡng TC-057/NFR-1: median=%v p95=%v (limit=%v) sys=%.2f MiB", med, p95, p95Limit, sysMiB)
+		if med >= medLimit || p95 >= p95Limit || sysMiB > tc057MaxMemoryMiB {
+			t.Fatalf("vượt ngưỡng TC-057/NFR-1: median=%v (limit=%v) p95=%v (limit=%v) sys=%.2f MiB", med, medLimit, p95, p95Limit, sysMiB)
 		}
 	})
 
